@@ -303,3 +303,25 @@ def test_side_panels_follow_the_window(window):
     window.frame.moveSplitter(window.frame.sizes()[0] + 120, 1)
     QTest.qWait(450)  # salvataggio a movimento finito
     assert Preferences.load(window.catalog.setting("interface")).sidebar_share != 20
+
+
+def test_long_folder_name_does_not_widen_the_card(tmp_path):
+    from devhub import ui
+    from devhub.widgets import breakable
+    name = "cartellalunghissima" * 5
+    assert breakable(name).replace("\u200b", "") == name
+    (tmp_path / "r" / name).mkdir(parents=True)
+    (tmp_path / "r" / name / "package.json").write_text("{}")
+    QApplication.instance() or ui.create_app()
+    catalog = Catalog(tmp_path / "c.db")
+    catalog.store(str(tmp_path / "r"), scan(tmp_path / "r"))
+    window = ui.Window(catalog)
+    window.show()
+    window.go("all")
+    fit(window, 860, 540)
+    QTest.qWait(50)
+    view = window.detail_scroll.viewport()
+    right = window.edit_button.mapTo(view, window.edit_button.rect().topRight()).x()
+    assert window.title.text() == name and right <= view.width()
+    dispose(window)
+    catalog.close()

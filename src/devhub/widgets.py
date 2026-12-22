@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import replace
 from datetime import datetime
 
@@ -100,6 +102,11 @@ def button(text: str, action, icon: str = "", name: str = "", tip: str = "") -> 
     result.setAutoDefault(False)
     result.clicked.connect(lambda: action())
     return result
+
+
+def breakable(text: str) -> str:
+    """Punti invisibili dove andare a capo: dopo i separatori e dentro i nomi molto lunghi."""
+    return re.sub(r"([\\/_.-]|[^\\/_.\s-]{16})(?=\S)", "\\1\u200b", text)
 
 
 def _place(entry: Entry) -> str:
@@ -427,7 +434,7 @@ class ApprovalDialog(QDialog):
             (tr("Cartella"), launch.cwd),
         ):
             layout.addWidget(plain_label("field", label))
-            layout.addWidget(plain_label("command", value.replace("\\", "\\\u200b").replace("/", "/\u200b")))
+            layout.addWidget(plain_label("command", breakable(value)))
         if launch.definition:
             layout.addWidget(plain_label("field", tr("Contenuto dello script")))
             script = QPlainTextEdit(launch.definition, objectName="log")

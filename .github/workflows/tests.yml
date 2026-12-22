@@ -67,6 +67,16 @@ jobs:
           echo '{"screens":[{"name":"a","x":0,"y":0,"width":1920,"height":1080,"logicalDpi":96,"logicalBaseDpi":96,"dpr":1}]}' > /tmp/screen.json
           uv run pytest -q -rs tests/test_interface.py tests/test_shortcuts.py tests/test_network.py
 
+      - name: Pictures of the window, to look at by hand
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then run='xvfb-run -a -s "-screen 0 1920x1080x24"'; fi
+          eval "${run:-} uv run python packaging/screenshots.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ matrix.name }}
+          retention-days: 7
+          path: docs/images/overview-*.png
+
   node:
     name: Network node (Linux, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}

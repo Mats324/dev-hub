@@ -4,7 +4,7 @@ The criteria DEV HUB is held to, how each one is met, and what proves it. "Verif
 test in `tests/` exercises it or it was checked by hand on a real machine, as stated. Anything
 not verified is listed as such: nothing here is claimed without evidence.
 
-Last review: version 0.4.0.
+Last review: version 0.5.0.
 
 ## 1. Safety of the user's data and machine
 
@@ -40,7 +40,7 @@ Last review: version 0.4.0.
 | Slow scans do not delay checks | Scans run in the background and their result is applied when ready | `Node._scan`, `test_scanned_node_without_devhub` |
 | Settings are validated | Every value is clamped to its limits or falls back to the default, one by one | `test_settings_are_checked_one_by_one` |
 | Old files keep working | Configuration from earlier versions loads with default settings | `test_settings_are_checked_one_by_one` |
-| Moved or renamed projects keep their data | NTFS file identity links the new path to the old entry | `test_moved_folder_keeps_identity`, `test_renamed_page_keeps_identity` |
+| Moved or renamed projects keep their data | The identity of the folder on the disk links the new path to the old entry; the creation date tells a reused identity apart | `test_moved_folder_keeps_identity`, `test_renamed_page_keeps_identity`, `test_moved_folder_keeps_its_data_and_a_new_one_does_not_inherit` |
 
 ## 4. Portability and dependencies
 
@@ -63,12 +63,15 @@ Last review: version 0.4.0.
 
 ## 6. Testing
 
-- 283 automated tests: scanner, catalog, launcher, interface, network with real local
+- 300 automated tests, some only for one system: scanner, catalog, launcher, interface, network with real local
   servers on 127.0.0.x, command line, language coverage.
 - The full suite runs before every commit; during work only the affected tests run.
-- `.github/workflows/tests.yml` runs the suite on Windows and checks `node.py` on Linux with
-  Python 3.8 and 3.12. Layout tests need a window at least 1200x700: on a smaller screen they
-  are skipped and the reason is printed.
+- `.github/workflows/tests.yml` runs the suite on Windows, Linux (Xvfb) and macOS, and checks
+  `node.py` on Linux with Python 3.8 and 3.12. Layout tests need a window at least 1200x700: on a
+  smaller screen they are skipped and the reason is printed. On macOS they run a second time on a
+  larger simulated screen.
+- It also builds the program for Windows, Linux x86_64, macOS Apple and macOS Intel, extracts or
+  installs each one, starts it and checks that it stays open with no error in its log.
 
 ## Not verified yet
 
@@ -79,6 +82,11 @@ Stated plainly, so nobody relies on it by mistake:
 - `node.py` has been run on Python 3.12 (Windows and Linux); Python 3.8 is checked only for
   syntax.
 - Docker discovery is tested with recorded `docker ps` output, on WSL and on one Debian server.
-- macOS: the node should work (standard library only) but has never been run there.
+- Linux and macOS programs are started only on GitHub's machines and in WSL: nobody has yet used
+  them for a day on a real desktop. GNOME, KDE, Wayland, notification area, each terminal and the
+  start at login have not been tried by hand there.
+- macOS: the node passes its tests, but has not exchanged data with a second real machine.
+- Outside Windows a started program that detaches on purpose escapes **Stop**, and started programs
+  survive if DEV HUB is killed. Windows prevents both with Job objects.
 - The Windows program is not signed: see [SIGNING.md](SIGNING.md).
-- The desktop app is Windows only (registry, Job objects, global hotkey).
+- The global hotkey is registered by DEV HUB only on Windows; elsewhere the system assigns it.

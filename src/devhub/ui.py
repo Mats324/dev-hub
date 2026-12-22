@@ -53,7 +53,7 @@ from devhub.system import (
 from devhub.updates import PAGE, SOURCE_COMMANDS, Updates
 from devhub.widgets import (
     DATA, DATE, RUNNING, ApprovalDialog, EditDialog, Flow, NavDelegate, ProfileDialog, Split,
-    button, day,
+    breakable, button, day,
     plain_label, project_tag, refresh_icons, set_icon,
 )
 
@@ -394,6 +394,12 @@ class Window(QMainWindow):
         self.evidence = plain_label("muted")
         self.command_label = plain_label("field")
         self.command_label.setContentsMargins(0, 10, 0, 0)
+        for label in (self.title, self.dates, self.description, self.command, self.path,
+                      self.evidence):
+            # Una parola lunghissima va a capo o si taglia: non deve allargare la scheda.
+            policy = label.sizePolicy()
+            policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
+            label.setSizePolicy(policy)
         self.profile_box = QComboBox()
         self.profile_box.setAccessibleName(tr("Profilo di avvio"))
         self.profile_box.currentIndexChanged.connect(self.choose_profile)
@@ -911,7 +917,7 @@ class Window(QMainWindow):
         self.dates.setVisible(bool(self.dates.text()))
         self.description.setText(entry.description or tr("Nessuna descrizione. Aggiungila con la matita."))
         # Spazi a larghezza zero: il percorso va a capo dopo ogni barra senza essere tagliato.
-        self.path.setText(entry.path.replace("\\", "\\​").replace("/", "/​"))
+        self.path.setText(breakable(entry.path))
         self.evidence.setText(", ".join(entry.evidence) + tr(". Totale {0}.", entry.score))
         for widget in (self.open_button, self.terminal_button, self.code_button):
             widget.setEnabled(not entry.missing)
