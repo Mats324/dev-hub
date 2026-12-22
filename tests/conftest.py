@@ -1,9 +1,11 @@
 """Aiuti comuni ai test con finestre."""
 
 import sys
+import time
 
 import pytest
 from PySide6.QtCore import QEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 
@@ -34,3 +36,13 @@ def dispose(window) -> None:
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="riguarda solo Windows")
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="riguarda solo Linux e macOS")
+
+
+def wait_for(condition, seconds: float = 10) -> bool:
+    """Aspetta il fatto, non un tempo fisso: su una macchina lenta un'attesa fissa non basta."""
+    end = time.monotonic() + seconds
+    while not condition():
+        if time.monotonic() > end:
+            return False
+        QTest.qWait(10)
+    return True

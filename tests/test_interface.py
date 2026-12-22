@@ -13,7 +13,7 @@ from devhub import theme
 from devhub.catalog import Catalog
 from devhub.preferences import ACCENTS, NAV, Preferences, folder_names
 from devhub.scanner import scan
-from conftest import fit, dispose
+from conftest import dispose, fit, wait_for
 
 
 @pytest.mark.parametrize("name,accent", list(product(theme.PALETTES, ACCENTS)))
@@ -232,10 +232,7 @@ def test_saving_skipped_folders_rescans_but_keeps_user_data(window):
     QTimer.singleShot(100, fill)
     window.customize()
     assert window.scan_thread is not None
-    for _ in range(100):
-        QTest.qWait(20)
-        if window.scan_thread is None:
-            break
+    assert wait_for(lambda: window.scan_thread is None)
     assert [e.name for e in window.catalog.entries()] == ["due"]
 
 
@@ -248,9 +245,9 @@ def test_dragging_a_border_changes_and_saves_the_size(window):
     QTest.mouseMove(handle, start - QPoint(90, 0))
     QTest.mouseRelease(handle, Qt.MouseButton.LeftButton, pos=start)
     assert window.detail.width() > before + 40
-    QTest.qWait(500)
-    saved = Preferences.load(window.catalog.setting("interface"))
-    assert saved.detail_share == window.preferences.detail_share > 44
+    assert window.preferences.detail_share > 44
+    assert wait_for(lambda: Preferences.load(window.catalog.setting(
+        "interface")).detail_share == window.preferences.detail_share)
 
 
 def test_dropping_a_part_changes_the_order(window):
@@ -270,8 +267,7 @@ def test_windows_theme_change_is_followed(window, monkeypatch):
     for wanted in ("light", "contrast", "dark"):
         monkeypatch.setattr(theme, "resolve", lambda app, name, w=wanted: w)
         QApplication.styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Light)
-        QTest.qWait(50)
-        assert theme.NAME == wanted
+        assert wait_for(lambda w=wanted: theme.NAME == w)
         assert theme.TEXT == theme.PALETTES[wanted]["TEXT"]
 
 
@@ -301,8 +297,8 @@ def test_side_panels_follow_the_window(window):
         widths.append(side)
     assert widths[0] < widths[1] < widths[2]  # cresce con la finestra
     window.frame.moveSplitter(window.frame.sizes()[0] + 120, 1)
-    QTest.qWait(450)  # salvataggio a movimento finito
-    assert Preferences.load(window.catalog.setting("interface")).sidebar_share != 20
+    assert wait_for(lambda: Preferences.load(
+        window.catalog.setting("interface")).sidebar_share != 20)  # a movimento finito
 
 
 def test_long_folder_name_does_not_widen_the_card(tmp_path):

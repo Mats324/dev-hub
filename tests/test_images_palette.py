@@ -15,8 +15,10 @@ from devhub.scanner import scan
 def picture(path, width=300, height=200):
     path.parent.mkdir(parents=True, exist_ok=True)
     image = QImage(width, height, QImage.Format.Format_RGB32)
-    for x in range(width):  # contenuto vario: il file non deve essere minuscolo
-        for y in range(0, height, 3):
+    # Ogni punto va scritto: QImage non azzera la memoria, e con righe nere il file scenderebbe
+    # sotto la misura minima che la scansione accetta.
+    for x in range(width):
+        for y in range(height):
             image.setPixelColor(x, y, QColor((x * 7) % 256, (y * 5) % 256, (x * y) % 256))
     assert image.save(str(path))
     return path

@@ -122,7 +122,7 @@ def test_program_needs_approval_once(window, script):
 
     answer = True
     window.run_custom("my_1")
-    for _ in range(50):
+    for _ in range(300):
         QTest.qWait(50)
         if result.exists() and result.read_text().strip():
             break
