@@ -12,8 +12,8 @@ jobs:
     name: Desktop app (Windows)
     runs-on: windows-latest
     timeout-minutes: 20
+    # Schermo vero del runner: con offscreen Qt simula 800x800 e i test di layout non hanno senso.
     env:
-      QT_QPA_PLATFORM: offscreen
       DEVHUB_LANG: it
     steps:
       - uses: actions/checkout@v4
@@ -23,11 +23,16 @@ jobs:
 
   node:
     name: Network node (Linux, Python ${{ matrix.python }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
+      fail-fast: false
       matrix:
-        python: ["3.8", "3.12"]
+        include:
+          - python: "3.8"  # non più disponibile sulle immagini Ubuntu recenti
+            os: ubuntu-22.04
+          - python: "3.12"
+            os: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
