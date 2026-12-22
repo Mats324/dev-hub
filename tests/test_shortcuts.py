@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import sys
+
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
@@ -60,7 +62,7 @@ def test_which_keys_are_allowed(key, good):
 
 
 def test_names_are_readable():
-    assert readable("Ctrl+Return") == "Ctrl+Invio"
+    assert readable("Ctrl+Return") == ("Cmd+Invio" if sys.platform == "darwin" else "Ctrl+Invio")
     assert readable("Ctrl+Shift++") == "Ctrl+Maiusc++"
     assert readable("F5") == "F5" and readable("") == ""
 
@@ -109,6 +111,8 @@ def test_conflicts_are_explained_and_refused(window, dialog):
 
 def test_new_shortcut_runs_the_command(window):
     window.activateWindow()
+    if not QTest.qWaitForWindowActive(window, 3000):
+        pytest.skip("un'altra finestra ha il fuoco")
     window.change_preferences(keys=(("sidebar", "F8"),))
     QTest.qWait(50)
     QTest.keyClick(window, Qt.Key.Key_F8)

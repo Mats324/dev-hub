@@ -475,7 +475,9 @@ class Window(QMainWindow):
         # Anche la scheda ha il minimo dei suoi pulsanti, non un numero fisso.
         # Due colonne di pulsanti uguali: serve il doppio del più largo, più gli spazi.
         widest = max(b.minimumSizeHint().width() for b in self.action_buttons.values())
-        self.detail.setMinimumWidth(max(250, 2 * widest + 8 + 36 + 8))
+        # Le righe fisse della scheda, che cambiano con il carattere del sistema.
+        rows = max(w.minimumSizeHint().width() for w in (self.gallery, self.profile_row))
+        self.detail.setMinimumWidth(max(250, 2 * widest + 8 + 36 + 8, rows + 4 + 36))
         self.below = below = self._fits_below()
         self.detail.setVisible(chosen.detail_visible)
         self.detail_toggle.setChecked(chosen.detail_visible)
@@ -1654,7 +1656,9 @@ class Window(QMainWindow):
                        self.updates.available, VERSION))
         box.setInformativeText(
             tr("Scarica il nuovo file dalla pagina della versione, chiudi DEV HUB e aprilo. "
-               "Progetti e impostazioni restano.") if paths.FROZEN else
+               "Progetti e impostazioni restano.") if paths.FROZEN and WINDOWS else
+            tr("Scarica il nuovo file dalla pagina della versione, chiudi DEV HUB e sostituisci il "
+               "programma. Progetti e impostazioni restano.") if paths.FROZEN else
             tr("Chiudi DEV HUB ed esegui questi comandi nella sua cartella. Progetti e "
                "impostazioni restano.") + "\n\n" + SOURCE_COMMANDS)
         box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse

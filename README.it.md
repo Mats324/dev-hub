@@ -1,6 +1,6 @@
 # DEV HUB
 
-App per Windows che trova i tuoi progetti di sviluppo, li cataloga e li avvia, più un piccolo
+App per Windows, Linux e macOS che trova i tuoi progetti di sviluppo, li cataloga e li avvia, più un piccolo
 nodo di rete che mostra i servizi web degli altri tuoi computer via Tailscale. Tutto resta in
 locale. [Read in English](README.md).
 
@@ -29,7 +29,10 @@ locale. [Read in English](README.md).
 
 ## Requisiti
 
-- Windows 10 (1809) o 11, a 64 bit, per l'app.
+- Per l'app, uno di questi:
+  - Windows 10 (1809) o 11, a 64 bit
+  - Linux x86_64 con glibc 2.35 o più recente (da Ubuntu 22.04, Debian 12, Fedora 36), X11 o Wayland
+  - macOS 14 o più recente, chip Apple o Intel
 - Tailscale, solo per la rete.
 - Il nodo da solo (`src/devhub/node.py`) gira su Linux, macOS o Windows con Python 3.8 o più
   recente, senza altre librerie.
@@ -47,6 +50,29 @@ mostra un pulsante nella barra laterale. Non scarica e non installa nulla. Si sp
 
 I file non sono ancora firmati, quindi Windows SmartScreen può dire "PC protetto da Windows":
 [perché, e come controllare un file scaricato](docs/SIGNING.md) (in inglese).
+
+**Linux.** Dalla stessa pagina scarica `DevHub-<versione>-linux-x86_64.tar.gz`, poi:
+
+```bash
+tar xzf DevHub-*-linux-x86_64.tar.gz -C ~/.local/share
+~/.local/share/DevHub/DevHub
+```
+
+Al primo avvio propone di aggiungersi al desktop e al menu delle applicazioni. Se con X11 la finestra
+non si apre, installa `libxcb-cursor0` (Debian, Ubuntu) o `xcb-util-cursor` (Fedora, Arch).
+
+**macOS.** Scarica `DevHub-<versione>-macos-arm64.zip` (chip Apple) oppure `-macos-x86_64.zip`
+(Intel), estrailo e trascina `DevHub.app` in Applicazioni. La prima volta macOS rifiuta di aprirlo:
+vai in **Impostazioni di Sistema**, **Privacy e sicurezza**, e scegli **Apri comunque**. Fallo solo
+con un file scaricato dalla pagina qui sopra.
+
+**Differenze fuori da Windows**
+
+- La scorciatoia della palette da ogni programma si assegna nelle impostazioni della tastiera del
+  sistema, al comando mostrato in **Personalizza**, **Comandi**.
+- **Ferma** chiude il programma e i processi che ha avviato, tranne quelli che si staccano apposta.
+  Se DEV HUB viene chiuso a forza, i programmi avviati restano attivi.
+- Alcuni desktop Linux non hanno l'area di notifica: lì chiudere la finestra chiude DEV HUB.
 
 **Server Linux** (solo il nodo), con il tuo utente normale, senza `sudo`:
 
@@ -66,11 +92,14 @@ cd dev-hub
 .\avvia.bat
 ```
 
+Su Linux e macOS, al posto dell'ultima riga: `uv run devhub`.
+
 `avvia.bat` ha bisogno di [uv](https://docs.astral.sh/uv/) e propone di installarlo. Per
 aggiornare: chiudi DEV HUB, poi `git pull` e `uv sync --no-dev`.
 
 La lingua segue Windows e si cambia in **Personalizza**, **Generale**. I dati (catalogo, immagini,
-impostazioni di rete) stanno in `%LOCALAPPDATA%\DEV HUB Data`, oppure in `data/` se lo avvii dai
+impostazioni di rete) stanno in `%LOCALAPPDATA%\DEV HUB Data` su Windows, `~/.local/share/dev-hub`
+su Linux, `~/Library/Application Support/DEV HUB` su macOS, oppure in `data/` se lo avvii dai
 sorgenti. Aggiornare o disinstallare non li tocca. Per passare dai sorgenti al programma
 installato, chiudi DEV HUB e copia lì il contenuto di `data/`.
 

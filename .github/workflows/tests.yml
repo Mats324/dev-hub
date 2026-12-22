@@ -55,8 +55,17 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a -s "-screen 0 1920x1080x24" uv run pytest -q -rs
           else
+            # macOS ha solo 127.0.0.1: gli altri indirizzi fanno da secondo nodo.
+            for n in 2 3 4 5; do sudo ifconfig lo0 alias 127.0.0.$n; done
             uv run pytest -q -rs
           fi
+      - name: Tests on a larger screen
+        if: runner.os == 'macOS'  # il monitor del runner è di 1024x768
+        env:
+          QT_QPA_PLATFORM: offscreen:configfile=/tmp/screen.json
+        run: |
+          echo '{"screens":[{"name":"a","x":0,"y":0,"width":1920,"height":1080,"logicalDpi":96,"logicalBaseDpi":96,"dpr":1}]}' > /tmp/screen.json
+          uv run pytest -q -rs tests/test_interface.py tests/test_shortcuts.py tests/test_network.py
 
   node:
     name: Network node (Linux, Python ${{ matrix.python }})

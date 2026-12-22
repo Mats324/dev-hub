@@ -498,6 +498,10 @@ ENGLISH = {
     "impostazioni restano.":
         "Download the new file from the version page, close DEV HUB and open it. Projects and "
         "settings stay.",
+    "Scarica il nuovo file dalla pagina della versione, chiudi DEV HUB e sostituisci il programma. "
+    "Progetti e impostazioni restano.":
+        "Download the new file from the version page, close DEV HUB and replace the program. "
+        "Projects and settings stay.",
     "Chiudi DEV HUB ed esegui questi comandi nella sua cartella. Progetti e impostazioni restano.":
         "Close DEV HUB and run these commands in its folder. Projects and settings stay.",
     "Apri la pagina": "Open the page",
