@@ -318,6 +318,6 @@ def test_long_folder_name_does_not_widen_the_card(tmp_path):
     QTest.qWait(50)
     view = window.detail_scroll.viewport()
     right = window.edit_button.mapTo(view, window.edit_button.rect().topRight()).x()
-    assert window.title.text() == name and right <= view.width()
+    assert window.title.text().replace("\u200b", "") == name and right <= view.width()
     dispose(window)
     catalog.close()

@@ -4,7 +4,7 @@ The criteria DEV HUB is held to, how each one is met, and what proves it. "Verif
 test in `tests/` exercises it or it was checked by hand on a real machine, as stated. Anything
 not verified is listed as such: nothing here is claimed without evidence.
 
-Last review: version 0.6.0.
+Last review: version 0.7.0.
 
 ## 1. Safety of the user's data and machine
 
@@ -63,7 +63,7 @@ Last review: version 0.6.0.
 
 ## 6. Testing
 
-- 328 automated tests, some only for one system: scanner, catalog, launcher, interface, network with real local
+- 331 automated tests, some only for one system: scanner, catalog, launcher, interface, network with real local
   servers on 127.0.0.x, command line, language coverage.
 - The full suite runs before every commit; during work only the affected tests run.
 - `.github/workflows/tests.yml` runs the suite on Windows, Linux (Xvfb) and macOS, and checks

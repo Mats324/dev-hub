@@ -38,7 +38,7 @@ from devhub.images import (
 from devhub.launcher import LaunchError, prepare
 from devhub.network import Bridge, NetworkDialog, service_commands
 from devhub.overview import (
-    FAVORITE, LINK, MORE, PROJECT, RECENT, REVIEW, SERVICE, OverviewPage, Section, Tile,
+    FAVORITE, LINK, MORE, PROJECT, RECENT, REVIEW, SCRIPT, SERVICE, OverviewPage, Section, Tile,
 )
 from devhub.node import VERSION, Node
 from devhub.palette import Command, Palette, arrange
@@ -46,7 +46,7 @@ from devhub.preferences import CARD_STEP, ORDERS, RANGES, THEMES, Preferences
 from devhub.processes import MAX_LINES, Run, Supervisor
 from devhub.projectlist import MODES, ProjectList
 from devhub.report import ErrorBridge, ReportDialog
-from devhub.scanner import is_script, scan
+from devhub.scanner import is_script, project_starts, scan
 from devhub import widgets
 from devhub.system import (
     MACOS, WINDOWS, login_path, open_code, open_path, open_terminal, open_url,
@@ -119,7 +119,8 @@ class Window(QMainWindow):
         self.scan_thread: ScanThread | None = None
         self.messages: list[str] = []
         self.profiles: list[Profile] = []
-        self.chosen: dict[int, int] = {}  # progetto: profilo scelto
+        self.suggested: Profile | None = None  # comando principale trovato, non ancora salvato
+        self.chosen: dict[int, int | str] = {}  # progetto: profilo scelto, id o nome se proposto
         self.logged: tuple[int, Run | None] = (0, None)
         self.tray: QSystemTrayIcon | None = None
         self.hotkey: Hotkey | None = None
@@ -574,6 +575,7 @@ class Window(QMainWindow):
             "home": lambda: self.go("home"),
             # Le voci doppie sono nascoste: i comandi portano ai filtri della Panoramica.
             **{kind: lambda k=kind: self.show_filter(k) for kind in (FAVORITE, RECENT)},
+            "scripts": lambda: self.show_filter(SCRIPT),
             "all": self.show_all_projects,
             "network": self.configure_network, "guide": self.show_guide, "update": self.check_updates,
             "export": self.export_data, "import": self.import_data,
@@ -912,7 +914,7 @@ class Window(QMainWindow):
         if entry is None:
             self._show_empty()
             return
-        self.title.setText(entry.name)
+        self.title.setText(breakable(entry.name))
         self.show_languages(entry.languages)
         created, modified = day(entry.created), day(entry.modified)
         self.dates.setText(". ".join(filter(None, (
@@ -969,7 +971,14 @@ class Window(QMainWindow):
 
     def show_launch(self, entry: Entry | None) -> None:
         self.profiles = self.catalog.profiles(entry) if entry else []
-        ids = [p.id for p in self.profiles]
+        self.suggested = next((p for p in self.profiles if not p.id), None)
+        if entry and not entry.missing and Path(entry.path).is_dir():
+            # Anche gli script del progetto: solo proposti, ognuno chiede la sua approvazione.
+            known = {p.command for p in self.profiles}
+            self.profiles += [Profile(0, entry.id, name, command)
+                              for name, command in project_starts(Path(entry.path))
+                              if command not in known]
+        ids = [p.id or p.name for p in self.profiles]
         chosen = self.chosen.get(entry.id) if entry else None
         self.profile_box.blockSignals(True)
         self.profile_box.clear()
@@ -1052,7 +1061,7 @@ class Window(QMainWindow):
     def choose_profile(self, _: int) -> None:
         entry, profile = self.selected(), self.profile()
         if entry and profile:
-            self.chosen[entry.id] = profile.id
+            self.chosen[entry.id] = profile.id or profile.name
             self.show_launch(entry)
 
     def launch_or_stop(self) -> None:
@@ -1084,6 +1093,7 @@ class Window(QMainWindow):
                 self.present()
                 if not self.ask_approval(entry.name, launch, bool(profile.approved)):
                     return
+                self._keep_suggested(profile)
                 profile = self.catalog.save_profile(
                     replace(profile, approved=launch.fingerprint)
                 )
@@ -1104,15 +1114,18 @@ class Window(QMainWindow):
 
     def add_profile(self) -> None:
         if entry := self.selected():
-            # Il primo profilo aggiunto non deve far sparire quello suggerito.
-            suggested = next((p for p in self.profiles if not p.id), None)
-            self._profile_dialog(Profile(0, entry.id, "", ""), suggested)
+            self._profile_dialog(Profile(0, entry.id, "", ""))
 
     def edit_profile(self) -> None:
         if profile := self.profile():
             self._profile_dialog(profile)
 
-    def _profile_dialog(self, profile: Profile, keep: Profile | None = None) -> None:
+    def _keep_suggested(self, profile: Profile) -> None:
+        """Il primo profilo salvato non deve far sparire il comando suggerito, se è un altro."""
+        if self.suggested and not profile.id and profile != self.suggested:
+            self.catalog.save_profile(self.suggested)
+
+    def _profile_dialog(self, profile: Profile) -> None:
         dialog = ProfileDialog(profile, self)
         outcome = dialog.exec()
         edited = dialog.result_for(profile)
@@ -1125,8 +1138,7 @@ class Window(QMainWindow):
             if not edited.command:
                 self.status.setText(tr("Profilo non salvato: manca il comando."))
                 return
-            if keep:
-                self.catalog.save_profile(keep)
+            self._keep_suggested(profile)
             saved = self.catalog.save_profile(edited)
             self.chosen[saved.project_id] = saved.id
             self.refresh(tr("Profilo salvato."))
@@ -1398,8 +1410,11 @@ class Window(QMainWindow):
         own = [o for o in node.offers if o.local]
         web = [c for c in self.preferences.custom if c.kind == WEB]
         kind = self.overview.kind
-        listed = kind in (FAVORITE, RECENT, REVIEW)  # un elenco del catalogo, tutto intero
-        if listed:
+        listed = kind in (FAVORITE, RECENT, REVIEW, SCRIPT)  # un elenco del catalogo, tutto intero
+        if kind == SCRIPT:
+            projects = [self._project_tile(e) for e in self.catalog.search(
+                text, "all", self.preferences.order, self.running_projects()) if is_script(e.path)]
+        elif listed:
             projects = [self._project_tile(e) for e in self.catalog.search(
                 text, kind, self.preferences.order, self.running_projects())]
         else:
@@ -1413,6 +1428,7 @@ class Window(QMainWindow):
         tiles = [*first_favorites(map(self._service_tile, own)), *first_favorites(pages),
                  *projects]
         every = self.catalog.search("", "all", self.preferences.order)
+        self.overview.offer_scripts(any(is_script(e.path) for e in every))
         searching = bool(text.strip())
         # Con il filtro Progetti si vede direttamente l'elenco completo, senza doppioni.
         complete = not listed and (self.overview.expanded or kind == PROJECT)
@@ -1427,6 +1443,8 @@ class Window(QMainWindow):
         counts = [tr("{0} servizi", len(own)) if len(own) != 1 else tr("1 servizio")] if own else []
         result = [Section(me, ", ".join([tr("questo nodo"), *counts]), tuple(tiles))]
         if complete and not searching:
+            if kind == PROJECT:  # gli script hanno il proprio filtro
+                every = [e for e in every if not is_script(e.path)]
             result.append(Section(
                 tr("Tutti i progetti"),
                 f"{len(every)}, {ORDERS[self.preferences.order].lower()}",
@@ -1495,7 +1513,8 @@ class Window(QMainWindow):
         # Stato (in esecuzione, non trovato, da confermare) e poi il linguaggio, come nella libreria.
         tags = tuple(widgets.tags(entry, running))
         # Invio avvia, come nella libreria; il clic mostra la scheda a lato.
-        return Tile(PROJECT, entry.name, entry.description or entry.location, "code",
+        return Tile(PROJECT, entry.name, entry.description or entry.location,
+                    "terminal" if is_script(entry.path) else "code",
                     self.launch, tags, entry, favorite=entry.favorite, running=running)
 
     def _overview_projects(self, text: str) -> list[Tile]:
@@ -1936,7 +1955,13 @@ class Window(QMainWindow):
         if result.errors:
             self.messages.append(tr("{0} non accessibili.", len(result.errors)))
 
+    def outdated_scan(self) -> bool:
+        """Una versione nuova può riconoscere cose che la precedente non vedeva."""
+        return bool(self.catalog.roots()) and self.catalog.setting("scanned") != VERSION
+
     def scan_finished(self) -> None:
+        if set(self.catalog.roots()) <= set(self.scan_thread.roots):
+            self.catalog.set_setting("scanned", VERSION)  # lette tutte, non solo una nuova
         self.scan_thread.deleteLater()
         self.scan_thread = None
         self.thumbnails.clear()  # le immagini nei progetti possono essere cambiate
@@ -2141,7 +2166,7 @@ def main() -> int:
                     w.isVisible() for w in QApplication.topLevelWidgets()):
                 window.present()
         QTimer.singleShot(3000, lambda: app.applicationStateChanged.connect(reopen))
-    if window.preferences.scan_on_start:
+    if window.preferences.scan_on_start or window.outdated_scan():
         window.rescan()
     if window.isVisible():
         QTimer.singleShot(300, window.first_start)  # dopo che la finestra è comparsa

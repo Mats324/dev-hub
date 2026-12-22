@@ -174,7 +174,7 @@ def _posix(program: Path, arguments: list[str]) -> str:
         return shlex.join([powershell, "-NoProfile", "-File", str(program), *arguments])
     if os.access(program, os.X_OK):
         return shlex.join([str(program), *arguments])
-    if suffix in {".sh", ".bash", ".zsh", ".command"}:
+    if suffix in {".sh", ".bash", ".zsh", ".command", ".shell"}:
         # Scaricato o copiato: ha perso il permesso di esecuzione. Vale la sua prima riga.
         return shlex.join([*_interpreter(program), str(program), *arguments])
     raise LaunchError(tr("Non so come avviare {0}. Indica il programma da usare.", program.name))
@@ -217,7 +217,7 @@ def _wrap_cmd(inner: str, switch: str) -> str:
 
 
 def _is_script(program: Path) -> bool:
-    if program.suffix.lower() in {".sh", ".bash", ".zsh", ".command"}:
+    if program.suffix.lower() in {".sh", ".bash", ".zsh", ".command", ".shell"}:
         return True
     try:
         with program.open("rb") as file:

@@ -5,6 +5,25 @@ What changes for people who use DEV HUB. Newest first. Versions follow
 
 ## [Unreleased]
 
+## [0.7.0]
+
+### Added
+
+- A **Scripts** filter in the Overview, shown when the catalog holds scripts, and the command **Show
+  scripts**. The **Projects** filter lists only projects.
+- Scripts inside a project, in its main folder or in `script`, `scripts` and `tools`, are offered in
+  its card as further ways to start it. Each one asks for its own approval.
+- `.shell` files count as shell scripts.
+
+### Changed
+
+- After an update DEV HUB reads the folders again once, so what the new version recognizes appears
+  without pressing **Rescan**.
+
+### Fixed
+
+- A long name without spaces wraps in the project card instead of being cut.
+
 ## [0.6.0]
 
 ### Added
@@ -61,7 +80,8 @@ What changes for people who use DEV HUB. Newest first. Versions follow
 First public version: project catalog, search, command palette, approved start commands, web services
 shared between Tailscale nodes, Windows installer, `install.sh` for Linux nodes.
 
-[Unreleased]: https://github.com/Mats324/dev-hub/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Mats324/dev-hub/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Mats324/dev-hub/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Mats324/dev-hub/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Mats324/dev-hub/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Mats324/dev-hub/compare/v0.3.0...v0.4.0

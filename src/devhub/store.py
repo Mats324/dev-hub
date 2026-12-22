@@ -20,7 +20,7 @@ KEEP = 7
 MAX_BYTES = 4 * 1024 ** 3
 IMAGE_NAME = re.compile(r"[0-9a-f]{32}\.png")  # i nomi che crea DEV HUB
 # Non escono e non entrano: i comandi vanno approvati di nuovo su ogni computer.
-PRIVATE = ("approved_commands", "updates", "geometry")
+PRIVATE = ("approved_commands", "updates", "geometry", "scanned")
 
 
 class StoreError(Exception):

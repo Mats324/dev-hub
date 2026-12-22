@@ -163,3 +163,84 @@ def test_script_given_to_a_shell_is_part_of_the_approval(tmp_path):
 def test_program_with_its_start_script_stays_one_entry(tmp_path):
     items = found(put(tmp_path, {"Sintesi vocale/motore.exe": "x", "Sintesi vocale/1. avvia.bat": "x"}))
     assert list(items) == ["Sintesi vocale"] and not items["Sintesi vocale"].confirmed
+
+
+# Nella finestra
+
+@pytest.fixture
+def window(tmp_path):
+    from conftest import dispose
+    from PySide6.QtWidgets import QApplication
+
+    from devhub import ui
+    from devhub.node import Node
+    QApplication.instance() or ui.create_app()
+    own, other = ("sh", "bat") if not WINDOWS else ("bat", "sh")
+    root = put(tmp_path / "r", {
+        "attrezzi/uno.sh": "ls", "attrezzi/due.bat": "dir", "sito/package.json":
+        '{"scripts": {"dev": "vite"}}', f"sito/avvia.{own}": "echo", f"sito/scripts/prova.{own}": "echo",
+        "sito/gradlew.bat": "x", f"sito/src/interno.{own}": "echo"})
+    catalog = Catalog(tmp_path / "c.db")
+    catalog.store(str(root), scan(root))
+    window = ui.Window(catalog, Node())
+    window.show()
+    window.own = own
+    yield window
+    dispose(window)
+    catalog.close()
+
+
+def shown(window):
+    from devhub.widgets import DATA
+    items = window.overview.items
+    return [items.item(r).data(DATA).title for r in items.selectable()]
+
+
+def test_filter_for_scripts(window):
+    page = window.overview
+    assert not page.kind_buttons["script"].isHidden()
+    page.kind_buttons["script"].click()
+    assert sorted(shown(window)) == ["due.bat", "uno.sh"]
+    window.search.setText("uno")
+    assert shown(window) == ["uno.sh"]
+    window.search.clear()
+    page.kind_buttons["project"].click()
+    assert shown(window) == ["sito"]
+    window.run_action["scripts"]()
+    assert page.kind == "script"
+    with window.catalog.db:
+        window.catalog.db.execute("DELETE FROM project WHERE path LIKE '%attrezzi%'")
+    window.refresh()
+    assert page.kind_buttons["script"].isHidden() and page.kind == ""
+
+
+def test_scripts_of_a_project_are_ways_to_start_it(window, monkeypatch):
+    window.go("all")
+    entry = next(e for e in window.catalog.entries() if e.name == "sito")
+    window._select(entry.id)
+    names = [p.name for p in window.profiles]
+    inside = f"scripts{chr(92) if WINDOWS else '/'}prova.{window.own}"
+    assert names == ["Avvio", f"avvia.{window.own}", inside]
+    assert window.profile().command == "npm run dev"  # il comando principale resta il primo
+    window.profile_box.setCurrentIndex(1)
+    assert window.profile().name == f"avvia.{window.own}" and not window.catalog.db.execute(
+        "SELECT 1 FROM profile").fetchone()  # scegliere non salva nulla
+    asked, started = [], []
+    monkeypatch.setattr(window, "ask_approval", lambda *a: asked.append(a) or True)
+    monkeypatch.setattr(window.supervisor, "start", lambda *a: started.append(a[2].cwd))
+    window.launch()
+    assert len(asked) == len(started) == 1
+    saved = window.catalog.profiles(entry)
+    assert [(p.name, bool(p.approved)) for p in saved] == [
+        ("Avvio", False), (f"avvia.{window.own}", True)]  # quello suggerito non sparisce
+    assert [p.name for p in window.profiles] == names and window.profile().name == names[1]
+
+
+def test_new_version_reads_the_folders_again_once(window):
+    from conftest import wait_for
+    assert window.outdated_scan()
+    window.start_scan([])
+    window.rescan()
+    assert wait_for(lambda: window.scan_thread is None) and not window.outdated_scan()
+    window.catalog.set_setting("scanned", "0.0.1")
+    assert window.outdated_scan()

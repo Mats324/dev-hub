@@ -48,11 +48,14 @@ SOURCE_SUFFIXES = {
     ".py": "Python", ".pyw": "Python", ".js": "JavaScript", ".ts": "TypeScript",
     ".java": "Java", ".cs": "C#", ".rs": "Rust", ".go": "Go", ".html": "Web",
     ".ps1": "PowerShell", ".bat": "Batch", ".cmd": "Batch", ".sh": "Shell", ".bash": "Shell",
-    ".zsh": "Shell", ".command": "Shell",
+    ".zsh": "Shell", ".command": "Shell", ".shell": "Shell",
 }
 # Script singoli, fuori dai progetti: ognuno è una voce del catalogo.
 WINDOWS_SCRIPTS = {".bat", ".cmd", ".ps1"}
-UNIX_SCRIPTS = {".sh", ".bash", ".zsh", ".command"}
+UNIX_SCRIPTS = {".sh", ".bash", ".zsh", ".command", ".shell"}
+RUN_HERE = WINDOWS_SCRIPTS | {".sh", ".bash"} if WINDOWS else UNIX_SCRIPTS | {".ps1"}
+SCRIPT_FOLDERS = {"script", "scripts", "tools"}  # nei progetti, oltre alla cartella principale
+MAX_STARTS = 12
 MAX_SCRIPTS = 20  # oltre, una sola voce per tutta la cartella
 ONLY_SCRIPTS = {"Batch", "PowerShell", "Shell"}  # con un .exe accanto la voce resta la cartella
 # Con questi file accanto la cartella è un programma scaricato: i suoi script sono da confermare.
@@ -280,18 +283,38 @@ def _scripts(folder: Path, items: list[os.DirEntry]) -> list[Project]:
     result = []
     for path, info in found:
         suffix = path.suffix.lower()
-        native = suffix in (WINDOWS_SCRIPTS | {".sh", ".bash"} if WINDOWS
-                            else UNIX_SCRIPTS | {".ps1"})
         result.append(Project(
             # Con l'estensione: "copia.bat" e "copia.sh" stanno spesso insieme.
             path=str(path), name=path.name, score=score, confirmed=confirmed,
             languages=[_script_language(suffix)], description=script_description(path),
-            command=_here(path.name) if native else "",
+            command=_here(path.name) if suffix in RUN_HERE else "",
             evidence=[f"script {'Windows' if suffix in WINDOWS_SCRIPTS else 'Linux e macOS'} "
                       f"(+{score})"],
             file_key=file_key(path), created=birth_time(path) or info.st_mtime,
             modified=info.st_mtime))
     return result
+
+
+def project_starts(folder: Path) -> list[tuple[str, str]]:
+    """Script di un progetto che possono girare qui: (nome, comando). Solo da proporre."""
+    names = []
+    try:
+        with os.scandir(folder) as entries:
+            items = sorted(entries, key=lambda e: e.name.lower())
+        for item in items:
+            if item.is_file(follow_symlinks=False):
+                names.append(item.name)
+        for item in items:
+            if item.name.lower() in SCRIPT_FOLDERS and item.is_dir(follow_symlinks=False):
+                with os.scandir(item.path) as entries:
+                    names += [os.path.join(item.name, e.name)
+                              for e in sorted(entries, key=lambda e: e.name.lower())
+                              if e.is_file(follow_symlinks=False)]
+    except OSError:
+        pass  # si propone ciò che si è letto
+    return [(name, _here(name)) for name in names
+            if Path(name).suffix.lower() in RUN_HERE
+            and Path(name).name.lower() not in NOT_TOOLS][:MAX_STARTS]
 
 
 def script_description(path: Path) -> str:

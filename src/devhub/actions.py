@@ -25,6 +25,7 @@ ACTIONS = {
     "present": Action(tr("Apri DEV HUB"), "command", words="finestra mostra", featured=True),
     "favorites": Action(tr("Mostra preferiti"), "star", featured=True),
     "recent": Action(tr("Mostra recenti"), "clock", words="ultimi usati", featured=True),
+    "scripts": Action(tr("Mostra gli script"), "terminal", words="bat cmd ps1 sh batch shell"),
     "all": Action(tr("Mostra tutti i progetti"), "grid", featured=True),
     "home": Action(tr("Mostra la panoramica"), "home",
                    words="servizi rete tailscale nodi collegamenti docker", featured=True),

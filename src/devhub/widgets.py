@@ -251,6 +251,8 @@ class Flow(QLayout):
     def _place(self, rect: QRect, move: bool) -> int:
         x, y, line = rect.x(), rect.y(), 0
         for item in self.items:
+            if item.isEmpty():
+                continue  # nascosto: nemmeno lo spazio
             size = item.sizeHint()
             if x > rect.x() and x + size.width() > rect.right() + 1:
                 x, y, line = rect.x(), y + line + self.gap, 0

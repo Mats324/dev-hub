@@ -412,6 +412,7 @@ ENGLISH = {
         "The command or its script changed since the last approval.",
     "Contenuto dello script": "Script content",
     # Script e prima apertura
+    "Script": "Scripts", "Mostra gli script": "Show scripts",
     "file sorgente": "source file", "eseguibile": "program", "pagina HTML": "HTML page",
     "script Linux e macOS": "Linux and macOS script", "script Windows": "Windows script",
     'In una finestra terminale un argomento non può avere insieme " e uno tra & | < > ^.':

@@ -25,9 +25,11 @@ from devhub.widgets import (
 
 SERVICE, LINK, PROJECT, MORE = "service", "link", "project", "more"
 FAVORITE, RECENT, REVIEW = "favorites", "recent", "review"  # come le viste del catalogo
+SCRIPT = "script"  # voci del catalogo che sono un solo script
 KINDS = {"": tr("Tutto"), SERVICE: tr("Servizi"), LINK: tr("Collegamenti"), PROJECT: tr("Progetti"),
+         SCRIPT: tr("Script"),
          FAVORITE: tr("Preferiti"), RECENT: tr("Recenti"), REVIEW: tr("Da confermare")}
-KIND_ICONS = {"": "grid", SERVICE: "globe", LINK: "link", PROJECT: "code", FAVORITE: "star",
+KIND_ICONS = {"": "grid", SERVICE: "globe", LINK: "link", PROJECT: "code", SCRIPT: "terminal", FAVORITE: "star",
               RECENT: "clock", REVIEW: "help"}
 TILE_WIDTH = 230  # larghezza minima, testo al 100%
 TILE_HEIGHT = 88
@@ -73,7 +75,7 @@ def keep(tile: Tile, kind: str, text: str) -> bool:
     if kind == FAVORITE:
         if not tile.favorite:
             return False
-    elif kind in (RECENT, REVIEW):
+    elif kind in (RECENT, REVIEW, SCRIPT):
         if tile.kind != PROJECT:
             return False
     elif kind and tile.kind not in (kind, MORE if kind == PROJECT else kind):
@@ -515,6 +517,12 @@ class OverviewPage(QWidget):
     def zoom(self, step: int) -> None:
         self.resized.emit(step)
 
+    def offer_scripts(self, present: bool) -> None:
+        """Il filtro compare solo se nel catalogo ci sono script."""
+        self.kind_buttons[SCRIPT].setVisible(present)
+        if not present and self.kind == SCRIPT:
+            self.kind = ""
+
     def set_kind(self, kind: str) -> None:
         self.kind = kind
         self.filters_changed.emit()
@@ -524,7 +532,8 @@ class OverviewPage(QWidget):
         self.filters_changed.emit()
 
     def focusables(self) -> list[QWidget]:
-        return [*self.kind_buttons.values(), *self.node_buttons.values(), self.smaller,
+        chips = [w for w in self.kind_buttons.values() if not w.isHidden()]
+        return [*chips, *self.node_buttons.values(), self.smaller,
                 self.bigger, self.order, *self.mode_buttons.values(), self.setup, self.sidebar,
                 self.detail, self.items]
 

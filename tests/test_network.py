@@ -468,7 +468,7 @@ def test_project_card_and_all_projects_in_overview(window):
     page.items.setCurrentRow(project)
     page.click()  # un clic non avvia: mostra la scheda
     entry = window.selected()
-    assert entry and window.title.text() == entry.name and window.launch_button.isVisible()
+    assert entry and window.title.text().replace("\u200b", "") == entry.name and window.launch_button.isVisible()
     assert not window.supervisor.active()
     window.toggle_all_projects()
     assert "Tutti i progetti" not in headers(window)
