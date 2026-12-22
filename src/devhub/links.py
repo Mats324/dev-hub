@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import ctypes
 import os
-import sys
 from ctypes import POINTER, WINFUNCTYPE, byref, c_int, c_ulong, c_ushort, c_void_p, c_wchar_p
 from pathlib import Path
 
 from devhub.i18n import tr
+from devhub.paths import start_command
 
 NAME = "DEV HUB"
 APP_ID = "DevHub.DevHub"
@@ -64,8 +64,8 @@ def exists(place: str) -> bool:
 
 def target() -> tuple[str, str, str]:
     """Programma, argomenti e cartella di lavoro: la stessa copia che è aperta adesso."""
-    python = Path(sys.executable).with_name("pythonw.exe")
-    return str(python), "-m devhub", str(Path(__file__).resolve().parents[2])
+    program, arguments, folder = start_command()
+    return program, " ".join(arguments), folder
 
 
 def _call(pointer: c_void_p, index: int, *args, types=()):

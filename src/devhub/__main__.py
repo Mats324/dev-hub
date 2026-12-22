@@ -1,13 +1,19 @@
 """Avvio: la lingua si sceglie prima di caricare l'interfaccia, che ne usa i testi."""
 
-from pathlib import Path
+import sys
 
-from devhub import i18n
+from devhub import i18n, paths
+
+SELF_CHECK = "--self-check"
 
 
 def main() -> int:
-    i18n.choose(i18n.saved(Path(__file__).resolve().parents[2] / "data" / "devhub.db"))
+    if SELF_CHECK in sys.argv:
+        from devhub.selfcheck import run
+        return run()
+    i18n.choose(i18n.saved(paths.data_dir() / "devhub.db"))
     from devhub.ui import main as start
+    paths.release_dll_folder()
     return start()
 
 

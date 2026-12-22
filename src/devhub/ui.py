@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QSizePolicy, QStackedWidget, QStyle, QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget,
 )
 
-from devhub import autostart, links, theme
+from devhub import autostart, links, paths, theme
 from devhub.actions import NOT_IN_PALETTE, problem, readable
 from devhub.catalog import Catalog, Entry, Profile
 from devhub.custom import FILE, WEB, existing_path, prepare_program, start_program, web_address
@@ -31,7 +31,7 @@ from devhub.i18n import qt_locale, tr
 from devhub.images import (
     FILE_FILTER, STORED, Gallery, ImageDialog, Thumbnails, image_files, load, to_png,
 )
-from devhub.launcher import LaunchError, prepare
+from devhub.launcher import LaunchError, child_environment, prepare
 from devhub.network import Bridge, NetworkDialog, service_commands
 from devhub.overview import (
     FAVORITE, LINK, MORE, PROJECT, RECENT, REVIEW, SERVICE, OverviewPage, Section, Tile,
@@ -49,7 +49,7 @@ from devhub.widgets import (
     plain_label, project_tag, refresh_icons, set_icon,
 )
 
-DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+DATA_DIR = paths.data_dir()
 
 # vista: (icona, etichetta, testo quando è vuota)
 VIEWS = {
@@ -1592,6 +1592,8 @@ class Window(QMainWindow):
         self.save_preferences()
         if all(links.exists(place) for place in links.PLACES):
             return
+        if paths.FROZEN and links.exists("start"):
+            return  # già scelti durante l'installazione
         box = QMessageBox(self)
         box.setWindowTitle(tr("Collegamenti di DEV HUB"))
         box.setText(tr("Vuoi aprire DEV HUB dal desktop e dal menu Start?"))
@@ -1751,10 +1753,11 @@ class Window(QMainWindow):
     def open_terminal(self) -> None:
         def launch(path: str) -> None:
             if terminal := shutil.which("wt"):
-                subprocess.Popen([terminal, "-d", "."], cwd=path)
+                subprocess.Popen([terminal, "-d", "."], cwd=path, env=child_environment())
             else:
                 subprocess.Popen(
-                    ["powershell.exe"], cwd=path, creationflags=subprocess.CREATE_NEW_CONSOLE
+                    ["powershell.exe"], cwd=path, env=child_environment(),
+                    creationflags=subprocess.CREATE_NEW_CONSOLE,
                 )
         self._open(launch)
 
@@ -1765,7 +1768,7 @@ class Window(QMainWindow):
             exe = Path(script).resolve().parent.parent / "Code.exe" if script else None
             if not exe or not exe.is_file():
                 raise OSError(tr("VS Code non trovato"))
-            subprocess.Popen([str(exe), path])
+            subprocess.Popen([str(exe), path], env=child_environment())
         self._open(launch)
 
     def closeEvent(self, event) -> None:
@@ -1850,7 +1853,7 @@ def main() -> int:
     server = QLocalServer()
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
     server.listen(name)
-    DATA_DIR.mkdir(exist_ok=True)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
     catalog = Catalog(DATA_DIR / "devhub.db")
     window = Window(catalog, Node(DATA_DIR / "network.json"))
 
@@ -1859,6 +1862,10 @@ def main() -> int:
         window.present()
 
     server.newConnection.connect(greet)
+    if paths.FROZEN:
+        # Il programma di installazione lo cerca: prima di aggiornare chiede di chiudere DEV HUB.
+        import ctypes
+        ctypes.windll.kernel32.CreateMutexW(None, False, "DevHubInstalled")
     window.run_in_background()
     window.node.start()
     app.setQuitOnLastWindowClosed(window.tray is None)

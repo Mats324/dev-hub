@@ -9,29 +9,32 @@ Negli esempi: PC Windows `pc-casa`, server Linux `server`, utente `utente`. Usa 
 ## 1. Che cosa serve
 
 - Tailscale connesso su ogni nodo, nella stessa rete.
-- Windows: la cartella `dev-hub` e `uv`. Si apre con `avvia.bat`.
+- Windows: DEV HUB, vedi il [README](../README.it.md).
 - Linux o macOS: Python 3.8 o più recente e il solo file `node.py`, senza altre librerie.
 
 ## 2. Aggiungere un nodo Linux
 
-Dal PC, in PowerShell, dentro la cartella `dev-hub`:
-
-```powershell
-scp src\devhub\node.py utente@server:
-```
-
-```powershell
-ssh utente@server
-```
-
-Ora sul server:
+Sul server, con il tuo utente normale, senza `sudo`:
 
 ```bash
-python3 node.py nodi                 # deve elencare pc-casa
-python3 node.py approva pc-casa
-python3 node.py docker attiva        # condivide da solo i servizi web dei container
-python3 node.py avvia                # prova: resta aperto, Ctrl+C per fermare
+curl -fsSL https://github.com/Mats324/dev-hub/releases/latest/download/install.sh -o install.sh
+sh install.sh
+devhub-node nodi                 # deve elencare pc-casa
+devhub-node approva pc-casa
+devhub-node docker attiva        # condivide da solo i servizi web dei container
 ```
+
+Lo script controlla l'impronta e avvia il nodo con il systemd del tuo utente. Se stampa un comando
+`loginctl enable-linger`, eseguilo: tiene il nodo attivo dopo l'uscita e all'accensione.
+
+Senza internet basta copiare i file. Dal PC, in PowerShell, dentro la cartella `dev-hub`:
+
+```powershell
+scp src\devhub\node.py install.sh utente@server:
+```
+
+Poi `sh install.sh` usa il `node.py` che ha accanto. Puoi anche usare `python3 node.py` da solo: in
+questa guida `python3 node.py` e `devhub-node` sono lo stesso comando.
 
 I comandi hanno anche un nome inglese (`nodes`, `approve`, `start`...). I messaggi sono in
 italiano se il sistema è in italiano, altrimenti in inglese; `DEVHUB_LANG=it` o `en` li sceglie.
@@ -70,9 +73,11 @@ python3 node.py imposta tailscale /usr/bin/tailscale
 Un valore fuori dai limiti viene riportato dentro; uno illeggibile torna al predefinito. Un
 nodo già avviato applica le modifiche entro pochi secondi, senza riavvio.
 
-## 5. Avvio automatico su Linux
+## 5. Servizio di sistema a mano
 
-Solo dopo una prova riuscita. Il servizio usa il tuo utente, non root:
+`install.sh` avvia già il nodo da solo. Questa è l'alternativa con un servizio di sistema, più
+isolato, che richiede `sudo`. Usa l'uno o l'altro, non entrambi. Il servizio usa il tuo utente,
+non root:
 
 ```bash
 sudo tee /etc/systemd/system/devhub-node.service >/dev/null <<EOF
@@ -160,8 +165,9 @@ Il nodo non apre porte per questo: l'elenco resta dove lo metti tu.
 
 ## 8. Aggiornare un nodo Linux
 
-Copia di nuovo `node.py` come al punto 2, poi `sudo systemctl restart devhub-node`. Il file di
-configurazione delle versioni precedenti resta valido.
+Esegui di nuovo `sh install.sh`. Con il servizio del punto 5: copia di nuovo `node.py`, poi
+`sudo systemctl restart devhub-node`. Il file di configurazione delle versioni precedenti resta
+valido.
 
 ## 9. Se qualcosa non va
 
@@ -175,7 +181,8 @@ configurazione delle versioni precedenti resta valido.
 | `Programma Tailscale non trovato` | controlla l'impostazione `tailscale` |
 | un nodo non compare | controlla l'impostazione `etichette` |
 
-Registro su Linux: `journalctl -u devhub-node -n 30 --no-pager`
+Registro su Linux: `journalctl --user -u devhub-node -n 30 --no-pager`, senza `--user` per il
+servizio del punto 5.
 
 ## 10. Sicurezza
 
@@ -188,6 +195,9 @@ Registro su Linux: `journalctl -u devhub-node -n 30 --no-pager`
 - La condivisione mostra un indirizzo, non protegge il servizio: la sua password resta necessaria.
 
 ## 11. Togliere un nodo Linux
+
+`sh install.sh --uninstall` conserva la configurazione in `~/.config/devhub`. Con il servizio del
+punto 5:
 
 ```bash
 sudo systemctl disable --now devhub-node

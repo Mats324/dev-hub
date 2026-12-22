@@ -10,29 +10,32 @@ names.
 ## 1. Requirements
 
 - Tailscale connected on every node, in the same tailnet.
-- Windows: the `dev-hub` folder and `uv`. Start it with `avvia.bat`.
+- Windows: DEV HUB, see the [README](../README.md).
 - Linux or macOS: Python 3.8 or newer and the single file `node.py`, no other libraries.
 
 ## 2. Add a Linux node
 
-From the PC, in PowerShell, inside the `dev-hub` folder:
-
-```powershell
-scp src\devhub\node.py user@server:
-```
-
-```powershell
-ssh user@server
-```
-
-On the server:
+On the server, as your normal user, without `sudo`:
 
 ```bash
-python3 node.py nodes                # must list home-pc
-python3 node.py approve home-pc
-python3 node.py docker on            # share containers' web services automatically
-python3 node.py start                # test run: stays open, Ctrl+C to stop
+curl -fsSL https://github.com/Mats324/dev-hub/releases/latest/download/install.sh -o install.sh
+sh install.sh
+devhub-node nodes                # must list home-pc
+devhub-node approve home-pc
+devhub-node docker on            # share containers' web services automatically
 ```
+
+The script verifies the checksum and starts the node with your user's systemd. If it prints a
+`loginctl enable-linger` command, run it: it keeps the node running after logout and at boot.
+
+Without internet access, or without the script, the single file is enough. From the PC:
+
+```powershell
+scp src\devhub\node.py install.sh user@server:
+```
+
+Then `sh install.sh` uses the `node.py` next to it. You can also run `python3 node.py` directly:
+in this guide `python3 node.py` and `devhub-node` are the same command.
 
 Commands also have Italian names (`nodi`, `approva`, `avvia`...). Messages follow the system
 language; `DEVHUB_LANG=en` or `it` forces one.
@@ -70,9 +73,11 @@ python3 node.py set tailscale /usr/bin/tailscale
 Values outside the limits are brought back inside; unreadable ones fall back to the default. A
 running node applies changes within a few seconds, without restarting.
 
-## 5. Start automatically on Linux
+## 5. System service by hand
 
-Only after a successful test. The service runs as your user, not root:
+`install.sh` already starts the node automatically. This is the alternative with a system service,
+more isolated, which needs `sudo`. Use one or the other, not both. The service runs as your user,
+not root:
 
 ```bash
 sudo tee /etc/systemd/system/devhub-node.service >/dev/null <<EOF
@@ -161,8 +166,8 @@ The node opens no port for this: the list stays where you put it.
 
 ## 8. Update a Linux node
 
-Copy `node.py` again as in section 2, then `sudo systemctl restart devhub-node`. Configuration
-files from previous versions stay valid.
+Run `sh install.sh` again. With the service from section 5: copy `node.py` again, then
+`sudo systemctl restart devhub-node`. Configuration files from previous versions stay valid.
 
 ## 9. Troubleshooting
 
@@ -176,7 +181,8 @@ files from previous versions stay valid.
 | `Tailscale program not found` | check the `tailscale` setting |
 | a node does not appear | check the `tags` setting |
 
-Linux log: `journalctl -u devhub-node -n 30 --no-pager`
+Linux log: `journalctl --user -u devhub-node -n 30 --no-pager`, without `--user` for the service
+from section 5.
 
 ## 10. Security
 
@@ -189,6 +195,9 @@ Linux log: `journalctl -u devhub-node -n 30 --no-pager`
 - Sharing shows an address, it does not protect the service: its password is still needed.
 
 ## 11. Remove a Linux node
+
+`sh install.sh --uninstall` keeps the configuration in `~/.config/devhub`. With the service from
+section 5:
 
 ```bash
 sudo systemctl disable --now devhub-node

@@ -23,25 +23,45 @@ Tailscale. Everything stays local. [Leggi in italiano](README.it.md).
 
 ## Requirements
 
-- Windows 10 or 11 for the desktop app, with [uv](https://docs.astral.sh/uv/).
+- Windows 10 (1809) or 11, 64 bit, for the desktop app.
 - Tailscale, only for the network features.
 - The network node alone (`src/devhub/node.py`) runs on Linux, macOS or Windows with Python
   3.8 or newer and no other library.
 
-## Start
+## Install
+
+**Windows.** Download `DevHub-<version>-setup.exe` from the
+[latest release](https://github.com/Mats324/dev-hub/releases/latest). It installs for your user
+only, without administrator rights, and needs neither Python nor git. The `portable.zip` needs no
+installation: extract it and open `DevHub.exe`. To update, run the new setup.
+
+The files are not signed yet, so Windows SmartScreen may say "Windows protected your PC":
+[why, and how to check a download](docs/SIGNING.md).
+
+**Linux server** (node only), as your normal user, no `sudo`:
+
+```bash
+curl -fsSL https://github.com/Mats324/dev-hub/releases/latest/download/install.sh -o install.sh
+sh install.sh
+```
+
+It verifies the checksum, installs the `devhub-node` command and starts it with systemd. Run it
+again to update; `sh install.sh --uninstall` removes it and keeps the configuration.
+
+**From source**, on Windows, with git:
 
 ```powershell
-git clone <repository address> dev-hub
+git clone https://github.com/Mats324/dev-hub.git
 cd dev-hub
 .\avvia.bat
 ```
 
-`avvia.bat` installs the dependencies the first time and opens DEV HUB. On first start it
-offers to create desktop and Start menu shortcuts. The language follows Windows and can be
-changed in **Customize**, **General**.
+`avvia.bat` needs [uv](https://docs.astral.sh/uv/) and offers to install it.
 
-Data lives in `data/` next to the program (catalog, images, network settings). It is ignored
-by git.
+The language follows Windows and can be changed in **Customize**, **General**. Data (catalog,
+images, network settings) lives in `%LOCALAPPDATA%\DEV HUB Data`, or in `data/` when running from
+source. Updating or uninstalling does not touch it. To move from source to the installed program,
+close DEV HUB and copy the content of `data/` there.
 
 ## Network node
 
@@ -49,9 +69,9 @@ See [docs/NETWORK.md](docs/NETWORK.md): adding a Linux server, approvals, settin
 scanning, systemd, Home Assistant and dashboards, troubleshooting.
 
 ```bash
-python3 node.py nodes
-python3 node.py approve my-pc
-python3 node.py start
+devhub-node nodes
+devhub-node approve my-pc
+devhub-node list
 ```
 
 ## Security model
@@ -69,6 +89,9 @@ uv sync
 uv run pytest -q                      # full suite, about two minutes
 uv run pytest -q tests/test_network.py -k scan   # only what you touched
 ```
+
+`uv run --group build python packaging/build.py` builds the program in `dist/`; the setup also
+needs Inno Setup 6. Pushing a tag such as `v0.3.0` runs every test and publishes the release.
 
 Texts are written in Italian and wrapped in `tr()`; English versions are in
 `src/devhub/i18n_en.py`, and a test fails when one is missing.

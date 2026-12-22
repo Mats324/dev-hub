@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from devhub.i18n import tr
+from devhub.paths import clean_environment
 
 MANAGED = "managed"    # output nel registro, Stop disponibile
 TERMINAL = "terminal"  # finestra propria, per programmi che chiedono input
@@ -59,7 +60,7 @@ def split_command(text: str) -> list[str]:
 
 def child_environment() -> dict[str, str]:
     """Ambiente dell'utente senza tracce dell'ambiente Python di DEV HUB."""
-    env = dict(os.environ)
+    env = clean_environment(dict(os.environ))
     for name in ("VIRTUAL_ENV", "PYTHONHOME", "PYTHONPATH", "__PYVENV_LAUNCHER__"):
         env.pop(name, None)
     if sys.prefix != sys.base_prefix:

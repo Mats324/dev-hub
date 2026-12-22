@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import subprocess
-import sys
 import winreg
-from pathlib import Path
+
+from devhub.paths import start_command
 
 KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NAME = "DEV HUB"
@@ -13,8 +13,8 @@ BACKGROUND = "--background"  # parte nascosto, vicino all'orologio
 
 
 def command() -> str:
-    python = Path(sys.executable).with_name("pythonw.exe")
-    return subprocess.list2cmdline([str(python), "-m", "devhub", BACKGROUND])
+    program, arguments, _ = start_command()
+    return subprocess.list2cmdline([program, *arguments, BACKGROUND])
 
 
 def enabled() -> bool:

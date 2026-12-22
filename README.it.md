@@ -27,25 +27,45 @@ locale. [Read in English](README.md).
 
 ## Requisiti
 
-- Windows 10 o 11 per l'app, con [uv](https://docs.astral.sh/uv/).
+- Windows 10 (1809) o 11, a 64 bit, per l'app.
 - Tailscale, solo per la rete.
 - Il nodo da solo (`src/devhub/node.py`) gira su Linux, macOS o Windows con Python 3.8 o più
   recente, senza altre librerie.
 
-## Avvio
+## Installazione
+
+**Windows.** Scarica `DevHub-<versione>-setup.exe` dall'[ultima
+release](https://github.com/Mats324/dev-hub/releases/latest). Installa solo per il tuo utente,
+senza permessi di amministratore, e non serve avere Python o git. Il file `portable.zip` non
+richiede installazione: estrailo e apri `DevHub.exe`. Per aggiornare, esegui il nuovo setup.
+
+I file non sono ancora firmati, quindi Windows SmartScreen può dire "PC protetto da Windows":
+[perché, e come controllare un file scaricato](docs/SIGNING.md) (in inglese).
+
+**Server Linux** (solo il nodo), con il tuo utente normale, senza `sudo`:
+
+```bash
+curl -fsSL https://github.com/Mats324/dev-hub/releases/latest/download/install.sh -o install.sh
+sh install.sh
+```
+
+Controlla l'impronta, installa il comando `devhub-node` e lo avvia con systemd. Eseguilo di nuovo
+per aggiornare; `sh install.sh --uninstall` lo toglie e conserva la configurazione.
+
+**Dai sorgenti**, su Windows, con git:
 
 ```powershell
-git clone <indirizzo del repository> dev-hub
+git clone https://github.com/Mats324/dev-hub.git
 cd dev-hub
 .\avvia.bat
 ```
 
-`avvia.bat` installa le dipendenze la prima volta e apre DEV HUB. Al primo avvio propone i
-collegamenti sul desktop e nel menu Start. La lingua segue Windows e si cambia in
-**Personalizza**, **Generale**.
+`avvia.bat` ha bisogno di [uv](https://docs.astral.sh/uv/) e propone di installarlo.
 
-I dati stanno in `data/` accanto al programma (catalogo, immagini, impostazioni di rete) e git
-li ignora.
+La lingua segue Windows e si cambia in **Personalizza**, **Generale**. I dati (catalogo, immagini,
+impostazioni di rete) stanno in `%LOCALAPPDATA%\DEV HUB Data`, oppure in `data/` se lo avvii dai
+sorgenti. Aggiornare o disinstallare non li tocca. Per passare dai sorgenti al programma
+installato, chiudi DEV HUB e copia lì il contenuto di `data/`.
 
 ## Nodo di rete
 
@@ -68,6 +88,9 @@ uv sync
 uv run pytest -q                                   # tutta la suite, circa due minuti
 uv run pytest -q tests/test_network.py -k scan     # solo la parte toccata
 ```
+
+`uv run --group build python packaging/build.py` crea il programma in `dist/`; per il setup serve
+anche Inno Setup 6. Il push di un tag come `v0.3.0` esegue tutti i test e pubblica la release.
 
 I testi sono scritti in italiano dentro `tr()`; le versioni inglesi stanno in
 `src/devhub/i18n_en.py`, e un test fallisce se ne manca una.

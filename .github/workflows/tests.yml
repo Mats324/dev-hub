@@ -2,7 +2,9 @@ name: tests
 
 on:
   push:
+    branches: ["**"]  # i tag passano da release.yml
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -56,3 +58,57 @@ jobs:
           python -m http.server 18765 --bind 127.0.0.1 &
           sleep 1
           python -c "import node; found = node.scan('127.0.0.1', 'localhost', (18765,)); assert found, found; print(found)"
+      - name: install.sh in a temporary home
+        run: dash tests/install_test.sh
+      - name: install.sh with systemd
+        run: |
+          sudo loginctl enable-linger "$USER"
+          for n in $(seq 20); do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 0.5; done
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          dash tests/install_test.sh --service
+
+  package:
+    name: Windows program and installer
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+      - run: uv sync --group build
+      - run: uv run --group build python packaging/build.py --need-setup
+      - name: Install, start, uninstall
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Get-Item dist\DevHub-*-setup.exe).FullName
+          $folder = "$env:LOCALAPPDATA\Programs\DEV HUB"
+          $data = "$env:LOCALAPPDATA\DEV HUB Data"
+          $p = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode) { throw "setup: $($p.ExitCode)" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\DEV HUB.lnk")) { throw 'no Start menu shortcut' }
+          $p = Start-Process "$folder\DevHub.exe" '--self-check installed.txt' -Wait -PassThru
+          Get-Content installed.txt
+          if ($p.ExitCode) { throw 'self-check' }
+          $app = Start-Process "$folder\DevHub.exe" -PassThru
+          Start-Sleep 8
+          if ($app.HasExited) { throw "closed by itself: $($app.ExitCode)" }
+          if (-not (Test-Path "$data\devhub.db")) { throw 'no data folder' }
+          Stop-Process $app -Force; $app.WaitForExit()
+          $p = Start-Process "$folder\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait -PassThru
+          Start-Sleep 3
+          if (Test-Path "$folder\DevHub.exe") { throw 'still installed' }
+          if (-not (Test-Path "$data\devhub.db")) { throw 'user data deleted' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/DevHub-*
+            dist/node.py
+            dist/install.sh
+            dist/SHA256SUMS
