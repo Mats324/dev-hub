@@ -199,7 +199,11 @@ def test_large_text_does_not_cut_buttons(window, text, side):
         assert b.width() >= b.minimumSizeHint().width(), b.text() or b.accessibleName()
         if window.detail_scroll.isAncestorOf(b):
             view = window.detail_scroll.viewport()
-            assert b.mapTo(view, b.rect().topRight()).x() <= view.width(), b.accessibleName()
+            wide = [(type(w).__name__, w.objectName(), getattr(w, "text", str)()[:30],
+                     w.minimumSizeHint().width())
+                    for w in window.detail_scroll.widget().findChildren(QWidget)
+                    if w.isVisible() and w.minimumSizeHint().width() > view.width() - 40]
+            assert b.mapTo(view, b.rect().topRight()).x() <= view.width(), (b.accessibleName(), wide)
 
 
 def test_skipped_folder_names(tmp_path):
