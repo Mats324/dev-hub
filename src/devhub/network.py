@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from PySide6.QtCore import QObject, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
@@ -18,6 +18,7 @@ from devhub.node import (
     Service, Settings, clean_ports, clean_tags, parse_service,
 )
 from devhub.query import parse
+from devhub.updates import NODE_COMMAND, newer
 from devhub.palette import Command, PaletteDelegate, matches
 from devhub.widgets import DATA, button, plain_label, set_icon
 
@@ -94,9 +95,10 @@ class ServiceDialog(QDialog):
 class NetworkDialog(QDialog):
     """Nodi approvati e servizi condivisi. Le modifiche valgono solo dopo Salva."""
 
-    def __init__(self, node: Node, parent=None):
+    def __init__(self, node: Node, parent=None, latest: str = ""):
         super().__init__(parent)
         self.node = node
+        self.latest = latest  # ultima versione nota; vuota: non segnala i nodi vecchi
         self.services = list(node.config.services)
         self.trusted = dict(node.config.trusted)
         self.hidden = set(node.config.hidden)
@@ -122,6 +124,16 @@ class NetworkDialog(QDialog):
         self.peers.setAccessibleDescription(tr("Spazio approva o revoca"))
         self.peers.itemChanged.connect(self.trust)
         box.addWidget(self.peers, 1)
+        # Il comando si copia soltanto: DEV HUB non esegue nulla sugli altri nodi.
+        self.old_nodes = QWidget()
+        row = QHBoxLayout(self.old_nodes)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.old_text = plain_label("status")
+        row.addWidget(self.old_text, 1)
+        self.copy_button = button(tr("Copia il comando"), self.copy_command)
+        row.addWidget(self.copy_button)
+        self.old_nodes.hide()
+        box.addWidget(self.old_nodes)
         box.addWidget(plain_label("heading", tr("Servizi condivisi da questo computer")))
         self.docker = QCheckBox(tr("Condividi da solo i servizi web dei container Docker"))
         self.docker.setChecked(node.config.docker)
@@ -319,17 +331,28 @@ class NetworkDialog(QDialog):
         # Un nodo approvato e non più in rete resta visibile, per poterlo revocare.
         known.update({i: (n, tr("non più in rete") if status else "")
                       for i, n in self.trusted.items() if i not in known})
+        old = {key for key, version in self.node.versions.items()
+               if self.latest and key in self.trusted and newer(self.latest, version)}
         row = self.peers.currentRow()
         self.peers.blockSignals(True)
         self.peers.clear()
         for key, (name, system) in sorted(known.items(), key=lambda pair: pair[1]):
             state = NODE_STATES.get(self.node.nodes.get(key, ""), "") if key in self.trusted else ""
-            item = QListWidgetItem(", ".join(filter(None, (name, system, state))), self.peers)
+            version = self.node.versions.get(key, "") if key in self.trusted else ""
+            item = QListWidgetItem(", ".join(filter(None, (
+                name, system, state, version and tr("versione {0}", version),
+                tr("da aggiornare") if key in old else ""))), self.peers)
             item.setData(DATA, (key, name))
             item.setCheckState(Qt.CheckState.Checked if key in self.trusted
                                else Qt.CheckState.Unchecked)
         self.peers.setCurrentRow(max(0, min(row, self.peers.count() - 1)))
         self.peers.blockSignals(False)
+        servers = sorted(p.name for p in (status.peers if status else ())
+                         if p.id in old and p.os == "linux")
+        self.old_text.setText(tr(
+            "Per aggiornare {0} alla {1}, esegui lì il comando di installazione.",
+            ", ".join(servers), self.latest))
+        self.old_nodes.setVisible(bool(servers))
         row = self.shared.currentRow()
         self.shared.blockSignals(True)
         self.shared.clear()
@@ -355,6 +378,10 @@ class NetworkDialog(QDialog):
         self.update_buttons()
         if hasattr(self, "targets"):
             self._fill_scan()
+
+    def copy_command(self) -> None:
+        QGuiApplication.clipboard().setText(NODE_COMMAND)
+        self.old_text.setText(tr("Comando copiato: incollalo nel terminale del server."))
 
     def update_buttons(self) -> None:
         row = self.shared.currentRow()

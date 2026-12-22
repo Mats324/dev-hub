@@ -12,9 +12,15 @@ def main() -> int:
         from devhub.selfcheck import run
         return run()
     i18n.choose(i18n.saved(paths.data_dir() / "devhub.db"))
-    from devhub.ui import main as start
-    paths.release_dll_folder()
-    return start()
+    from devhub import diagnostics
+    try:
+        diagnostics.start(paths.data_dir())
+        from devhub.ui import main as start
+        paths.release_dll_folder()
+        return start()
+    except Exception as exc:  # senza console l'utente non vedrebbe nulla
+        diagnostics.startup_error(exc)
+        return 1
 
 
 if __name__ == "__main__":

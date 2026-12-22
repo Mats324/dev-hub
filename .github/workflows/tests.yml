@@ -97,6 +97,8 @@ jobs:
           Start-Sleep 8
           if ($app.HasExited) { throw "closed by itself: $($app.ExitCode)" }
           if (-not (Test-Path "$data\devhub.db")) { throw 'no data folder' }
+          Get-Content "$data\devhub.log"  # a failed start shows a window and stays open
+          if (Select-String -Quiet -Path "$data\devhub.log" -Pattern 'Traceback') { throw 'errors in the log' }
           Stop-Process $app -Force; $app.WaitForExit()
           $p = Start-Process "$folder\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait -PassThru
           Start-Sleep 3

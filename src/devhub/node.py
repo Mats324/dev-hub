@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote, urlsplit
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 
 def _language() -> str:
@@ -117,6 +117,7 @@ ENGLISH = {
     "attivo": "active", "risponde solo su questo computer": "answers only on this computer",
     "fermo": "stopped", "non ha ancora approvato questo nodo": "has not approved this node yet",
     "non raggiungibile": "unreachable",
+    "versione %s": "version %s",
 }
 
 
@@ -566,9 +567,15 @@ def scan(ip: str, host: str, ports: Tuple[int, ...], timeout: Optional[float] = 
                  for s, name in found if name is not None)
 
 
-def ask(peer: Peer, me: Peer, port: int,
-        timeout: Optional[float] = None) -> Tuple[str, Tuple[Service, ...]]:
-    """Servizi attivi di un altro nodo."""
+def read_version(value) -> str:
+    """Versione come 1.2.3. Vuota se manca, come nei nodi fino alla 0.3.0, o se non è valida."""
+    return value if isinstance(value, str) and re.match(r"[0-9]{1,4}(\.[0-9]{1,4}){2}\Z", value) \
+        else ""
+
+
+def ask(peer: Peer, me: Peer, port: int, timeout: Optional[float] = None
+        ) -> Tuple[str, Tuple[Service, ...], str]:
+    """Stato, servizi attivi e versione di un altro nodo."""
     # Origine fissata: l'altro nodo ci riconosce dall'indirizzo Tailscale.
     connection = http.client.HTTPConnection(peer.ip, port, timeout=timeout or TIMEOUT,
                                             source_address=(me.ip, 0))
@@ -576,16 +583,16 @@ def ask(peer: Peer, me: Peer, port: int,
         connection.request("GET", PATH, headers={"User-Agent": "devhub"})
         response = connection.getresponse()
         if response.status == 403:
-            return REFUSED, ()
+            return REFUSED, (), ""
         body = response.read(MAX_BYTES + 1)
         if response.status != 200 or len(body) > MAX_BYTES:
-            return OFFLINE, ()
+            return OFFLINE, (), ""
         data = json.loads(body.decode("utf-8"))
         if not isinstance(data, dict) or data.get("devhub") != 1:
-            return OFFLINE, ()
-        return ONLINE, read_services(data.get("services"))
+            return OFFLINE, (), ""
+        return ONLINE, read_services(data.get("services")), read_version(data.get("version"))
     except (OSError, ValueError, http.client.HTTPException):
-        return OFFLINE, ()
+        return OFFLINE, (), ""
     finally:
         connection.close()
 
@@ -628,8 +635,9 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path != PATH:
             self.reply(404, b"")
         else:
-            self.reply(200, json.dumps(
-                {"devhub": 1, "services": [asdict(s) for s in node.active]}).encode("utf-8"))
+            self.reply(200, json.dumps({
+                "devhub": 1, "version": VERSION,
+                "services": [asdict(s) for s in node.active]}).encode("utf-8"))
 
     def reply(self, code: int, body: bytes) -> None:
         self.send_response(code)
@@ -665,6 +673,7 @@ class Node:
         self.active = ()  # type: Tuple[Service, ...]
         self.states = {}  # type: Dict[tuple, str]
         self.nodes = {}  # type: Dict[str, str]
+        self.versions = {}  # type: Dict[str, str]  # solo dei nodi che rispondono
         self.offers = ()  # type: Tuple[Offer, ...]
         self._remote = {}  # type: Dict[str, Tuple[Service, ...]]
         self._misses = {}  # type: Dict[object, int]
@@ -790,7 +799,8 @@ class Node:
                 self.changed()
 
     def _visible(self) -> tuple:
-        return (self.offers, dict(self.states), dict(self.nodes), self.problem, self.status,
+        return (self.offers, dict(self.states), dict(self.nodes), dict(self.versions),
+                self.problem, self.status,
                 self.containers, self.docker_problem, dict(self.found))
 
     def _read_containers(self, config: Config) -> None:
@@ -848,7 +858,7 @@ class Node:
         if status is None:
             # Senza Tailscale nessun indirizzo condiviso funziona, nemmeno i propri.
             self.states, self.nodes, self._remote, self._misses = {}, {}, {}, {}
-            self.active, self.offers = (), ()
+            self.active, self.offers, self.versions = (), (), {}
             return
         if self._pool is None:
             self._pool = ThreadPoolExecutor(16, thread_name_prefix="devhub-rete")
@@ -874,16 +884,21 @@ class Node:
                 self._retry[service.key] = now + config.settings.docker_every
         self._retry = {k: v for k, v in self._retry.items() if k in states}
         nodes, remote = {}, {}  # type: Dict[str, str], Dict[str, Tuple[Service, ...]]
+        versions = {}  # type: Dict[str, str]
         for peer, future in others:
-            state, services = future.result()
+            state, services, version = future.result()
             lost = self._lost(peer.id, state == ONLINE, misses)
             # Un rifiuto è una risposta certa; un silenzio va confermato.
             if state == OFFLINE and self.nodes.get(peer.id) == ONLINE and not lost:
                 state, services = ONLINE, self._remote.get(peer.id, ())
+                version = self.versions.get(peer.id, "")
+            if state == ONLINE:
+                versions[peer.id] = version
             nodes[peer.id], remote[peer.id] = state, services
         known = set(states) | set(nodes)
         self._misses = {k: v for k, v in self._misses.items() if k in known}
         self.states, self.nodes, self._remote = states, nodes, remote
+        self.versions = versions
         self.active = tuple(s for s in mine if states[s.key] == ACTIVE)
         offers = [Offer(s.name, status.me.name, s.url(status.me.host), True, s.docker)
                   for s in self.active]
@@ -1176,11 +1191,18 @@ def _execute(chosen: argparse.Namespace) -> int:
     elif command == "nodi":
         status = _status(config)
         trusted = dict(config.trusted)
-        print(_("%s (questo nodo)") % status.me.name)
+        print("%s, %s" % (_("%s (questo nodo)") % status.me.name, _("versione %s") % VERSION))
         for peer in status.peers:
-            print("%s, %s%s" % (peer.name, peer.os, ", " + state_text(
-                ask(peer, status.me, config.settings.port, config.settings.timeout)[0])
-                if peer.id in trusted else ", " + _("non approvato")))
+            words = [peer.name, peer.os]
+            if peer.id in trusted:
+                state, _services, version = ask(peer, status.me, config.settings.port,
+                                                config.settings.timeout)
+                words.append(state_text(state))
+                if version:
+                    words.append(_("versione %s") % version)
+            else:
+                words.append(_("non approvato"))
+            print(", ".join(words))
     elif command == "elenco":
         node = Node()
         node.config = config

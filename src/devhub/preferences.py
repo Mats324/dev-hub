@@ -67,6 +67,7 @@ class Preferences:
     order: str = "created"
     palette_view: str = "grid"
     scan_on_start: bool = False
+    update_check: bool = True  # una volta al giorno chiede a GitHub l'ultima versione
     skip: tuple[str, ...] = ()  # nomi di cartelle da non leggere
     starred: tuple[str, ...] = ()  # servizi e collegamenti preferiti: "servizio:nodo/nome"
     links_offered: bool = False  # collegamenti su desktop e Start già proposti

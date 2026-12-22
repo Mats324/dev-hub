@@ -117,6 +117,17 @@ def test_each_node_sees_itself_and_the_others(make, web):
     assert pc.offers[1].url == f"http://127.0.0.2:{there}/"
 
 
+def test_nodes_tell_their_version_while_they_answer(make):
+    mine, other = make(PC, trusted=[DEBIAN]), make(DEBIAN, trusted=[PC])
+    other.cycle()
+    mine.cycle()
+    assert mine.versions == {DEBIAN.id: node.VERSION}
+    other.stop()
+    for _ in range(node.MISSES):
+        mine.cycle()
+    assert mine.versions == {}
+
+
 def test_node_disappears_and_returns(make, web):
     there, _ = web("127.0.0.2")
     changes = []
@@ -252,7 +263,7 @@ def test_strange_answers_are_ignored(body, port):
 
     server = Web(("127.0.0.2", port), Reply)
     threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
-    assert node.ask(DEBIAN, PC, port) == (OFFLINE, ())
+    assert node.ask(DEBIAN, PC, port) == (OFFLINE, (), "")
     server.shutdown()
     server.server_close()
 

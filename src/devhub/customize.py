@@ -280,8 +280,10 @@ class CustomizeDialog(QDialog):
     changed = Signal(Preferences)
 
     def __init__(self, preferences: Preferences, parent=None,
-                 hotkey_error: Callable[[], str] = str):
+                 hotkey_error: Callable[[], str] = str,
+                 tools: tuple[tuple[str, Callable[[], None]], ...] = ()):
         super().__init__(parent)
+        self.tools = tools  # pulsanti sui dati, che agiscono subito
         self.hotkey_error = hotkey_error  # esito dell'ultima scorciatoia globale applicata
         self.preferences = preferences
         self.loading = False
@@ -477,6 +479,10 @@ class CustomizeDialog(QDialog):
         grid.addWidget(plain_label(
             "status", tr("Parte nascosto vicino all'orologio: la palette è pronta da subito.")),
             grid.rowCount(), 1)
+        self._check(grid, tr("Avvisami quando esce una nuova versione"), "update_check")
+        grid.addWidget(plain_label(
+            "status", tr("Una volta al giorno legge da GitHub il numero dell'ultima versione. "
+            "Non scarica e non installa nulla.")), grid.rowCount(), 1)
         # Come l'avvio: lo stato vero sono i file .lnk, cambiati solo con Salva.
         self.links = {}
         for place, text in (("desktop", tr("Collegamento sul desktop")),
@@ -487,6 +493,19 @@ class CustomizeDialog(QDialog):
         grid.addWidget(plain_label(
             "status", tr("Aprono questa copia di DEV HUB. Dal menu Start puoi anche aggiungerlo "
             "alla barra delle applicazioni.")), grid.rowCount(), 1)
+        if self.tools:
+            row = grid.rowCount()
+            grid.addWidget(QLabel(tr("I tuoi dati")), row, 0)
+            flow = QHBoxLayout()
+            flow.setSpacing(8)
+            for text, action in self.tools:
+                flow.addWidget(button(text, action))
+            flow.addStretch(1)
+            grid.addLayout(flow, row, 1)
+            grid.addWidget(plain_label(
+                "status", tr("DEV HUB conserva una copia del catalogo al giorno, le ultime sette. "
+                "L'esportazione contiene nomi, percorsi e comandi: non pubblicarla.")),
+                grid.rowCount(), 1)
         grid.setColumnStretch(1, 1)
         grid.setRowStretch(grid.rowCount(), 1)
         return page

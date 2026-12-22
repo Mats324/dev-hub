@@ -411,4 +411,85 @@ ENGLISH = {
     "Il comando o il suo script è cambiato dall'ultima approvazione.":
         "The command or its script changed since the last approval.",
     "Contenuto dello script": "Script content",
+    # Dati e diagnostica
+    "DEV HUB non è partito.\n\n{0}\n\nI dettagli sono nel registro:\n{1}":
+        "DEV HUB did not start.\n\n{0}\n\nDetails are in the log:\n{1}",
+    "Questo file non è un'esportazione di DEV HUB, oppure è danneggiato.":
+        "This file is not a DEV HUB export, or it is damaged.",
+    "Esportazione creata da una versione più recente di DEV HUB: aggiorna prima questo.":
+        "This export comes from a newer version of DEV HUB: update this one first.",
+    "Diagnostica": "Diagnostics",
+    "Nulla viene inviato. Percorsi, indirizzi e testi tra virgolette sono già tolti, ma rileggi "
+    "prima di pubblicare.":
+        "Nothing is sent. Paths, addresses and quoted texts are already removed, but read it "
+        "before publishing.",
+    "Apri una segnalazione": "Open an issue", "Copia": "Copy",
+    "Copiato negli appunti.": "Copied to the clipboard.",
+    "Esporta i dati": "Export data", "Importa i dati": "Import data",
+    "copia backup salva zip": "copy backup save zip",
+    "ripristina backup zip": "restore backup zip",
+    "Mostra la diagnostica": "Show diagnostics",
+    "errore problema segnala registro": "error problem report log",
+    "I tuoi dati": "Your data",
+    "Esporta": "Export", "Importa": "Import",
+    "DEV HUB conserva una copia del catalogo al giorno, le ultime sette. L'esportazione contiene "
+    "nomi, percorsi e comandi: non pubblicarla.":
+        "DEV HUB keeps one copy of the catalog a day, the last seven. An export contains names, "
+        "paths and commands: do not publish it.",
+    "Esportazione non riuscita. {0}": "Export failed. {0}",
+    "Dati esportati in {0}.\n\nContiene nomi, percorsi e comandi dei tuoi progetti: non "
+    "pubblicarlo. Nodi di rete e approvazioni dei comandi restano fuori.":
+        "Data exported to {0}.\n\nIt contains names, paths and commands of your projects: do not "
+        "publish it. Network nodes and command approvals are left out.",
+    "Sostituire il catalogo attuale?": "Replace the current catalog?",
+    "DEV HUB si riavvia con i dati importati. Il catalogo di adesso resta nella cartella backups. "
+    "I comandi di avvio andranno approvati di nuovo.":
+        "DEV HUB restarts with the imported data. The present catalog stays in the backups folder. "
+        "Start commands will need your approval again.",
+    "Importa e riavvia": "Import and restart",
+    "Importazione annullata.": "Import cancelled.",
+    "Qualcosa non ha funzionato.": "Something went wrong.",
+    "DEV HUB resta aperto. Se il problema si ripete, copia la diagnostica e segnalalo: nulla parte "
+    "da solo.":
+        "DEV HUB stays open. If it happens again, copy the diagnostics and report it: nothing is "
+        "sent on its own.",
+    "Copia giornaliera del catalogo non riuscita. {0}": "Daily catalog copy failed. {0}",
+    "Il catalogo è danneggiato.": "The catalog is damaged.",
+    "Puoi tornare alla copia del {0}.": "You can go back to the copy of {0}.",
+    "Non ci sono copie integre: puoi ricominciare e scansionare di nuovo.":
+        "There is no intact copy: you can start over and scan again.",
+    "Il file danneggiato resta nella cartella backups. I progetti non sono toccati.":
+        "The damaged file stays in the backups folder. Your projects are not touched.",
+    "Ripristina la copia": "Restore the copy", "Ricomincia da vuoto": "Start empty",
+    # Nuove versioni
+    "Controlla gli aggiornamenti": "Check for updates",
+    "versione nuova release aggiorna": "new version release update",
+    "Avvisami quando esce una nuova versione": "Tell me when a new version is out",
+    "Una volta al giorno legge da GitHub il numero dell'ultima versione. Non scarica e non "
+    "installa nulla.":
+        "Once a day it reads the latest version number from GitHub. It downloads and installs "
+        "nothing.",
+    "Controllo dell'ultima versione in corso.": "Checking the latest version.",
+    "Controllo non riuscito. Verifica la connessione e riprova.":
+        "The check failed. Check the connection and try again.",
+    "DEV HUB {0} disponibile.": "DEV HUB {0} is available.",
+    "DEV HUB {0} è la versione più recente.": "DEV HUB {0} is the latest version.",
+    "Aggiorna: {0}": "Update: {0}",
+    "Nuova versione": "New version",
+    "DEV HUB {0} è disponibile. Stai usando la {1}.":
+        "DEV HUB {0} is available. You are using {1}.",
+    "Scarica il nuovo file dalla pagina della versione, chiudi DEV HUB e aprilo. Progetti e "
+    "impostazioni restano.":
+        "Download the new file from the version page, close DEV HUB and open it. Projects and "
+        "settings stay.",
+    "Chiudi DEV HUB ed esegui questi comandi nella sua cartella. Progetti e impostazioni restano.":
+        "Close DEV HUB and run these commands in its folder. Projects and settings stay.",
+    "Apri la pagina": "Open the page",
+    "versione {0}": "version {0}",
+    "da aggiornare": "needs an update",
+    "Copia il comando": "Copy the command",
+    "Per aggiornare {0} alla {1}, esegui lì il comando di installazione.":
+        "To update {0} to {1}, run the install command there.",
+    "Comando copiato: incollalo nel terminale del server.":
+        "Command copied: paste it in the server's terminal.",
 }

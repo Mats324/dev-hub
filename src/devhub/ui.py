@@ -6,13 +6,15 @@ import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 from base64 import b64decode, b64encode
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QByteArray, QDir, QEvent, QLocale, QPoint, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QByteArray, QDateTime, QDir, QEvent, QLocale, QPoint, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QImage, QKeySequence, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
@@ -21,7 +23,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QSizePolicy, QStackedWidget, QStyle, QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget,
 )
 
-from devhub import autostart, links, paths, theme
+from devhub import autostart, diagnostics, links, paths, store, theme
 from devhub.actions import NOT_IN_PALETTE, problem, readable
 from devhub.catalog import Catalog, Entry, Profile
 from devhub.custom import FILE, WEB, existing_path, prepare_program, start_program, web_address
@@ -36,13 +38,15 @@ from devhub.network import Bridge, NetworkDialog, service_commands
 from devhub.overview import (
     FAVORITE, LINK, MORE, PROJECT, RECENT, REVIEW, SERVICE, OverviewPage, Section, Tile,
 )
-from devhub.node import Node
+from devhub.node import VERSION, Node
 from devhub.palette import Command, Palette, arrange
 from devhub.preferences import CARD_STEP, ORDERS, RANGES, THEMES, Preferences
 from devhub.processes import MAX_LINES, Run, Supervisor
 from devhub.projectlist import MODES, ProjectList
+from devhub.report import ErrorBridge, ReportDialog
 from devhub.scanner import scan
 from devhub import widgets
+from devhub.updates import PAGE, SOURCE_COMMANDS, Updates
 from devhub.widgets import (
     DATA, DATE, RUNNING, ApprovalDialog, EditDialog, Flow, NavDelegate, ProfileDialog, Split,
     button, day,
@@ -101,6 +105,8 @@ class Window(QMainWindow):
         self.bridge.changed.connect(self.network_changed)
         self.node.changed = self.bridge.changed.emit
         self.preferences = Preferences.load(catalog.setting("interface"))
+        self.updates = Updates(catalog, self)
+        self.updates.checked.connect(self.update_checked)
         theme.apply(QApplication.instance(), self.preferences)
         self.view = "home"
         self.scan_thread: ScanThread | None = None
@@ -113,6 +119,10 @@ class Window(QMainWindow):
         self.hotkey_error = ""
         self.background = False
         self.quitting = False
+        self.restart = False  # dopo un'importazione: riapre DEV HUB
+        self.errors = ErrorBridge(self)
+        self.errors.failed.connect(self.show_error)
+        self.error_shown = False
         self.thumbnails = Thumbnails(self)
         self.palette_window = Palette(self.commands, self.thumbnails)
         self.palette_window.grid_changed.connect(
@@ -153,6 +163,7 @@ class Window(QMainWindow):
         # Fissa: negli appunti può esserci anche del testo da incollare.
         QShortcut(QKeySequence("Ctrl+V"), self, activated=self.paste_image)
         self.update_keys()
+        self.show_update_notice()
         self.palette_window.set_grid(self.preferences.palette_view == "grid")
         self.overview.items.set_scale(self.preferences.card_size)
         self.results.set_scale(self.preferences.card_size)
@@ -182,6 +193,9 @@ class Window(QMainWindow):
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.currentItemChanged.connect(self.change_view)
         box.addWidget(self.nav, 1)
+        self.update_button = button("", self.show_update, "download", "quiet")
+        self.update_button.hide()  # compare solo quando c'è una versione nuova
+        box.addWidget(self.update_button)
         self.palette_button = button(tr("Comandi"), self.palette_window.toggle, "command", "quiet")
         self.roots_button = button(tr("Cartelle"), self.show_roots, "folder", "quiet")
         self.roots_menu = QMenu(self)
@@ -534,6 +548,8 @@ class Window(QMainWindow):
         self.overview.items.set_scale(chosen.card_size)
         self.results.set_scale(chosen.card_size)
         self.arrange()
+        if previous.update_check != chosen.update_check:
+            self.show_update_notice()
         self.refresh(self.status.text())
 
     def _action_table(self) -> dict:
@@ -544,7 +560,9 @@ class Window(QMainWindow):
             # Le voci doppie sono nascoste: i comandi portano ai filtri della Panoramica.
             **{kind: lambda k=kind: self.show_filter(k) for kind in (FAVORITE, RECENT)},
             "all": self.show_all_projects,
-            "network": self.configure_network,
+            "network": self.configure_network, "update": self.check_updates,
+            "export": self.export_data, "import": self.import_data,
+            "diagnostics": self.show_diagnostics,
             "rescan": self.rescan, "add_folder": self.add_folder, "customize": self.customize,
             "quit": self.quit, "palette": self.palette_window.toggle,
             "search": self.focus_search, "launch": self.launch, "folder": self.open_folder,
@@ -705,7 +723,10 @@ class Window(QMainWindow):
         if self.save_timer.isActive():
             self.save_preferences()  # altrimenti salverebbe un'anteprima
         before = self.preferences
-        dialog = CustomizeDialog(before, self, lambda: self.hotkey_error)
+        dialog = CustomizeDialog(before, self, lambda: self.hotkey_error, (
+            (tr("Esporta"), self.export_data),
+            (tr("Importa"), lambda: self.import_data(dialog.reject)),
+            (tr("Apri la cartella"), self.open_data)))
         dialog.changed.connect(self.set_preferences)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.save_preferences()
@@ -1483,7 +1504,7 @@ class Window(QMainWindow):
 
     def configure_network(self) -> None:
         self.node.refresh()
-        self.network_dialog = dialog = NetworkDialog(self.node, self)
+        self.network_dialog = dialog = NetworkDialog(self.node, self, self.latest_version())
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         self.network_dialog = None
         dialog.deleteLater()
@@ -1494,6 +1515,153 @@ class Window(QMainWindow):
                 self.status.setText(tr("Rete non salvata. {0}", exc))
                 return
             self.status.setText(tr("Rete salvata."))
+
+    # Dati e diagnostica
+
+    def _folder(self) -> Path:
+        return self.catalog.images_dir.parent
+
+    def open_data(self) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._folder())))
+
+    def export_data(self) -> None:
+        parent = QApplication.activeModalWidget() or self
+        name = f"DevHub-{date.today():%Y-%m-%d}.zip"
+        file, _ = QFileDialog.getSaveFileName(
+            parent, tr("Esporta i dati"), str(Path.home() / name), "ZIP (*.zip)")
+        if not file:
+            return
+        try:
+            store.export(self._folder(), Path(file))
+        except (OSError, sqlite3.Error) as exc:
+            QMessageBox.warning(parent, tr("Esporta i dati"),
+                                tr("Esportazione non riuscita. {0}", exc))
+            return
+        QMessageBox.information(parent, tr("Esporta i dati"), tr(
+            "Dati esportati in {0}.\n\nContiene nomi, percorsi e comandi dei tuoi progetti: non "
+            "pubblicarlo. Nodi di rete e approvazioni dei comandi restano fuori.", file))
+
+    def import_data(self, close_dialog=lambda: None) -> None:
+        """Prepara l'importazione: il catalogo cambia solo al riavvio, e quello attuale resta."""
+        parent = QApplication.activeModalWidget() or self
+        file, _ = QFileDialog.getOpenFileName(
+            parent, tr("Importa i dati"), str(Path.home()), "ZIP (*.zip)")
+        if not file:
+            return
+        try:
+            store.prepare_import(self._folder(), Path(file))
+        except (OSError, store.StoreError) as exc:
+            QMessageBox.warning(parent, tr("Importa i dati"), str(exc))
+            return
+        if not self.confirm(
+            tr("Sostituire il catalogo attuale?"),
+            tr("DEV HUB si riavvia con i dati importati. Il catalogo di adesso resta nella cartella "
+               "backups. I comandi di avvio andranno approvati di nuovo."), tr("Importa e riavvia"),
+        ):
+            store.cancel_import(self._folder())
+            return
+        close_dialog()
+        self.restart = True
+        self.quit()
+        if not self.quitting:  # programmi in esecuzione, l'utente ha annullato l'uscita
+            self.restart = False
+            store.cancel_import(self._folder())
+            self.status.setText(tr("Importazione annullata."))
+
+    def show_diagnostics(self) -> None:
+        projects, screen = len(self.catalog.entries()), self.screen()
+        dialog = ReportDialog(
+            f"projects: {projects}, nodes: {len(self.node.config.trusted)}, "
+            f"scale: {screen.devicePixelRatio():g}, theme: {self.preferences.theme}", self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def show_error(self) -> None:
+        """Una volta per avvio: un errore che si ripete non deve riempire lo schermo."""
+        if self.error_shown:
+            return
+        self.error_shown = True
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("DEV HUB")
+        box.setText(tr("Qualcosa non ha funzionato."))
+        box.setInformativeText(tr(
+            "DEV HUB resta aperto. Se il problema si ripete, copia la diagnostica e segnalalo: "
+            "nulla parte da solo."))
+        details = box.addButton(tr("Mostra la diagnostica"), QMessageBox.ButtonRole.ActionRole)
+        box.setDefaultButton(box.addButton(tr("Chiudi"), QMessageBox.ButtonRole.RejectRole))
+        box.exec()
+        if box.clickedButton() is details:
+            self.show_diagnostics()
+        box.deleteLater()
+
+    def backup_if_due(self) -> None:
+        try:
+            store.backup_if_due(self._folder())
+        except (OSError, sqlite3.Error) as exc:
+            diagnostics.record(exc)
+            self.status.setText(tr("Copia giornaliera del catalogo non riuscita. {0}", exc))
+
+    # Nuove versioni
+
+    def start_update_checks(self) -> None:
+        """DEV HUB resta aperto per giorni: ogni ora guarda se è passato un giorno."""
+        self.update_timer = QTimer(self, interval=3600 * 1000)
+        self.update_timer.timeout.connect(self.check_if_due)
+        self.update_timer.timeout.connect(self.backup_if_due)
+        self.update_timer.start()
+        QTimer.singleShot(5000, self.check_if_due)  # non rallenta l'avvio
+
+    def check_if_due(self) -> None:
+        if self.preferences.update_check:
+            self.updates.check_if_due()
+
+    def check_updates(self) -> None:
+        """Chiesto dall'utente: vale anche con il controllo giornaliero spento."""
+        self.status.setText(tr("Controllo dell'ultima versione in corso."))
+        self.updates.check(asked=True)
+
+    def update_checked(self, done: bool, asked: bool) -> None:
+        self.show_update_notice()
+        if not asked:
+            return  # il controllo giornaliero non interrompe: resta il pulsante
+        if not done:
+            self.status.setText(tr("Controllo non riuscito. Verifica la connessione e riprova."))
+        elif self.updates.available:
+            self.status.setText(tr("DEV HUB {0} disponibile.", self.updates.available))
+            self.show_update()
+        else:
+            self.status.setText(tr("DEV HUB {0} è la versione più recente.", VERSION))
+
+    def show_update_notice(self) -> None:
+        version = self.updates.available if self.preferences.update_check else ""
+        self.update_button.setText(" " + tr("Aggiorna: {0}", version))  # breve: la barra è stretta
+        self.update_button.setToolTip(tr("DEV HUB {0} disponibile.", version))
+        self.update_button.setVisible(bool(version))
+
+    def latest_version(self) -> str:
+        """Riferimento per dire se un nodo è da aggiornare."""
+        return self.updates.latest or VERSION
+
+    def show_update(self) -> None:
+        box = QMessageBox(self)
+        box.setWindowTitle(tr("Nuova versione"))
+        box.setText(tr("DEV HUB {0} è disponibile. Stai usando la {1}.",
+                       self.updates.available, VERSION))
+        box.setInformativeText(
+            tr("Scarica il nuovo file dalla pagina della versione, chiudi DEV HUB e aprilo. "
+               "Progetti e impostazioni restano.") if paths.FROZEN else
+            tr("Chiudi DEV HUB ed esegui questi comandi nella sua cartella. Progetti e "
+               "impostazioni restano.") + "\n\n" + SOURCE_COMMANDS)
+        box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse
+                                    | Qt.TextInteractionFlag.TextSelectableByKeyboard)
+        accept = box.addButton(tr("Apri la pagina"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("Non ora"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(accept)
+        box.exec()
+        if box.clickedButton() is accept:
+            QDesktopServices.openUrl(QUrl(PAGE))
+        box.deleteLater()
 
     # Esecuzione in secondo piano
 
@@ -1844,6 +2012,43 @@ def show_running_instance(name: str) -> bool:
     return True
 
 
+def open_catalog(folder: Path) -> Catalog | None:
+    """Apre il catalogo; se è danneggiato chiede che cosa fare. None: l'utente vuole uscire."""
+    if store.apply_import(folder):
+        diagnostics.write("import applied")
+    file = folder / store.DATABASE
+    if file.exists() and not store.healthy(file):
+        diagnostics.write("damaged catalog")
+        backup = store.last_backup(folder)
+        choice = ask_damaged(backup)
+        if choice == "restore":
+            store.restore(folder, backup)
+        elif choice == "empty":
+            store.set_aside(folder, "damaged")
+        else:
+            return None
+    return Catalog(file)
+
+
+def ask_damaged(backup: Path | None) -> str:
+    box = QMessageBox(QMessageBox.Icon.Warning, "DEV HUB", tr("Il catalogo è danneggiato."))
+    box.setInformativeText((
+        tr("Puoi tornare alla copia del {0}.", QLocale().toString(
+            QDateTime.fromSecsSinceEpoch(int(backup.stat().st_mtime)), QLocale.FormatType.ShortFormat))
+        if backup else tr("Non ci sono copie integre: puoi ricominciare e scansionare di nuovo.")
+    ) + " " + tr("Il file danneggiato resta nella cartella backups. I progetti non sono toccati."))
+    restore = box.addButton(tr("Ripristina la copia"), QMessageBox.ButtonRole.AcceptRole) \
+        if backup else None
+    empty = box.addButton(tr("Ricomincia da vuoto"), QMessageBox.ButtonRole.DestructiveRole)
+    leave = box.addButton(tr("Esci"), QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(restore or leave)
+    box.setEscapeButton(leave)
+    box.exec()
+    clicked = box.clickedButton()
+    box.deleteLater()
+    return "restore" if restore and clicked is restore else "empty" if clicked is empty else ""
+
+
 def main() -> int:
     app = create_app()
     # Nome legato alla cartella dei dati: due copie sugli stessi dati non devono convivere.
@@ -1854,7 +2059,9 @@ def main() -> int:
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
     server.listen(name)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    catalog = Catalog(DATA_DIR / "devhub.db")
+    catalog = open_catalog(DATA_DIR)
+    if catalog is None:
+        return 0
     window = Window(catalog, Node(DATA_DIR / "network.json"))
 
     def greet() -> None:
@@ -1866,8 +2073,11 @@ def main() -> int:
         # Il programma di installazione lo cerca: prima di aggiornare chiede di chiudere DEV HUB.
         import ctypes
         ctypes.windll.kernel32.CreateMutexW(None, False, "DevHubInstalled")
+    diagnostics.notify = window.errors.failed.emit
     window.run_in_background()
     window.node.start()
+    QTimer.singleShot(2000, window.backup_if_due)
+    window.start_update_checks()
     app.setQuitOnLastWindowClosed(window.tray is None)
     if autostart.BACKGROUND not in sys.argv or window.tray is None:
         window.show()
@@ -1876,5 +2086,11 @@ def main() -> int:
     if window.isVisible():
         QTimer.singleShot(300, window.offer_links)  # dopo che la finestra è comparsa
     code = app.exec()
+    diagnostics.notify = lambda: None
     catalog.close()
+    if window.restart:
+        server.close()  # la nuova copia non deve trovare questa ancora in ascolto
+        program, arguments, folder = paths.start_command()
+        subprocess.Popen([program, *arguments], cwd=folder,
+                         env=paths.clean_environment(dict(os.environ)))
     return code

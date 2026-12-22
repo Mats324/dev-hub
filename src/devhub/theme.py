@@ -287,6 +287,7 @@ ICONS = {
     "terminal": '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
     "folder": _FOLDER,
     "folder-plus": _FOLDER + '<path d="M12 10v6"/><path d="M9 13h6"/>',
+    "download": '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
     "refresh": '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>'
                '<path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74'
                'L3 16"/><path d="M8 16H3v5"/>',

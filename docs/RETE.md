@@ -165,6 +165,10 @@ Il nodo non apre porte per questo: l'elenco resta dove lo metti tu.
 
 ## 8. Aggiornare un nodo Linux
 
+Dalla 0.4.0 ogni nodo comunica la propria versione ai nodi approvati. La finestra **Rete** la
+mostra, segna **da aggiornare** quelli rimasti indietro e copia il comando da eseguire sul server.
+DEV HUB non aggiorna mai un altro nodo da solo. Versioni diverse continuano a parlarsi.
+
 Esegui di nuovo `sh install.sh`. Con il servizio del punto 5: copia di nuovo `node.py`, poi
 `sudo systemctl restart devhub-node`. Il file di configurazione delle versioni precedenti resta
 valido.
@@ -188,7 +192,7 @@ servizio del punto 5.
 
 - Finché nessun nodo è approvato, DEV HUB non apre porte. Poi ascolta solo sull'indirizzo
   Tailscale e risponde solo ai nodi approvati, riconosciuti dal loro indirizzo Tailscale.
-- Passano solo nome, indirizzo web ed etichetta Docker. Mai percorsi, file o comandi.
+- Passano solo versione del nodo, nome, indirizzo web ed etichetta Docker. Mai percorsi, file o comandi.
 - Da un altro nodo non si può avviare, fermare o cambiare nulla.
 - I dati ricevuti vengono controllati: solo `http` e `https`, porte e percorsi validi, al
   massimo 200 servizi e 256 KB.

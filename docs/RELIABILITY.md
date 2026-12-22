@@ -4,7 +4,7 @@ The criteria DEV HUB is held to, how each one is met, and what proves it. "Verif
 test in `tests/` exercises it or it was checked by hand on a real machine, as stated. Anything
 not verified is listed as such: nothing here is claimed without evidence.
 
-Last review: version 0.3.0.
+Last review: version 0.4.0.
 
 ## 1. Safety of the user's data and machine
 
@@ -15,6 +15,8 @@ Last review: version 0.3.0.
 | Found code is never executed | Commands suggested by the scan stay suggestions until approved | `test_star_and_play_on_cards` (start without a profile asks for one) |
 | Destructive actions ask first | Removing an entry, an image or a folder from DEV HUB asks for confirmation and states what is lost; files on disk are never deleted | `test_images_belong_to_the_user`; the confirmations were checked by hand, no automated test |
 | Configuration is written atomically | `network.json` is replaced in one step; an unreadable file is kept as `.damaged`, never overwritten | `test_file_changes_are_read_and_damage_is_kept` |
+| The catalog survives damage | Checked at every start; one copy a day, the last seven; restoring asks first and keeps the damaged file | `test_damage_is_found_and_the_newest_good_copy_returns`, `test_opening_a_damaged_catalog_asks_first`, `test_one_backup_a_day_and_only_the_last_ones` |
+| Data can move to another computer | Export and import of catalog and images; the previous catalog is kept; a wrong or hostile file changes nothing and never brings approvals | `test_export_and_import_on_another_computer`, `test_import_never_brings_approvals_or_foreign_files`, `test_wrong_files_change_nothing` |
 
 ## 2. Network exposure
 
@@ -26,6 +28,7 @@ Last review: version 0.3.0.
 | No remote control | The protocol has one read-only `GET` endpoint; peers cannot start, stop or change anything | `Handler.do_GET` |
 | Received data is bounded and checked | Only `http`/`https`, valid ports and paths, at most 200 services and 256 KB, names cleaned of control characters | `test_bad_remote_data_is_dropped`, `test_strange_answers_are_ignored` |
 | Scanning is opt-in and limited | Off by default; only ports from the user's list, never database or mail ports, only nodes the user selects; results are not re-shared | `test_settings_are_checked_one_by_one`, `test_scanned_node_without_devhub` |
+| One request to the internet, optional | At most one successful check a day reads the latest version number from GitHub at a fixed address; no data about the user is added, nothing is downloaded or installed, and it can be turned off | `test_one_check_a_day_kept_between_starts`, `test_notice_can_be_turned_off`, `test_answer_from_github` |
 | No secrets in shared addresses | Credentials and query strings are refused when sharing a service | `test_addresses_written_by_the_user` |
 
 ## 3. Robustness
@@ -55,10 +58,12 @@ Last review: version 0.3.0.
 |---|---|---|
 | Problems are stated in plain words | Tailscale, Docker and port problems are shown in the app and printed by the node | node messages, `docs/NETWORK.md` troubleshooting |
 | State is inspectable | `node.py list`, `nodes`, `settings`, `scan`, and `list --json` for other programs | `test_command_line*`, `test_list_as_json_for_other_programs` |
+| Errors leave a trace | Uncaught errors from any thread go to a local log and a single notice; a failed start is shown in a window; nothing is sent | `test_errors_from_every_thread_are_recorded`, `test_startup_error_is_shown` |
+| Reports do not expose the user | Diagnostics drop paths, addresses, host names and quoted texts, and are shown before copying | `test_report_hides_personal_text` |
 
 ## 6. Testing
 
-- 239 automated tests: scanner, catalog, launcher, interface, network with real local
+- 283 automated tests: scanner, catalog, launcher, interface, network with real local
   servers on 127.0.0.x, command line, language coverage.
 - The full suite runs before every commit; during work only the affected tests run.
 - `.github/workflows/tests.yml` runs the suite on Windows and checks `node.py` on Linux with
@@ -69,12 +74,11 @@ Last review: version 0.3.0.
 
 Stated plainly, so nobody relies on it by mistake:
 
-- Node to node exchange has been tested between local addresses and simulated Tailscale peers,
-  not yet between two real machines on a tailnet.
+- Node to node exchange has been checked by hand between one Windows PC and one Debian server on a
+  tailnet, both ways, with two Docker services; other combinations only with simulated peers.
 - `node.py` has been run on Python 3.12 (Windows and Linux); Python 3.8 is checked only for
   syntax.
-- Docker discovery is tested with recorded `docker ps` output and was tried on WSL; not on a
-  production Docker host.
+- Docker discovery is tested with recorded `docker ps` output, on WSL and on one Debian server.
 - macOS: the node should work (standard library only) but has never been run there.
 - The Windows program is not signed: see [SIGNING.md](SIGNING.md).
 - The desktop app is Windows only (registry, Job objects, global hotkey).

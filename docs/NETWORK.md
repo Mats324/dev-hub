@@ -166,6 +166,10 @@ The node opens no port for this: the list stays where you put it.
 
 ## 8. Update a Linux node
 
+Since 0.4.0 each node tells approved nodes its version. The **Network** window shows it, marks
+nodes that **need an update** and copies the command to run on the server. DEV HUB never updates
+another node by itself. Different versions keep working together.
+
 Run `sh install.sh` again. With the service from section 5: copy `node.py` again, then
 `sudo systemctl restart devhub-node`. Configuration files from previous versions stay valid.
 
@@ -188,7 +192,7 @@ from section 5.
 
 - Until a node is approved, DEV HUB opens no port. Then it listens only on the Tailscale
   address and answers only approved nodes, recognized by their Tailscale address.
-- Only name, web address and the Docker tag travel. Never paths, files or commands.
+- Only the node version, name, web address and the Docker tag travel. Never paths, files or commands.
 - Another node cannot start, stop or change anything.
 - Received data is checked: only `http` and `https`, valid ports and paths, at most 200
   services and 256 KB.
