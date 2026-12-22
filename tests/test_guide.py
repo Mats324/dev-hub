@@ -45,7 +45,7 @@ def test_the_three_steps(window, home):
     dialog.next.click()
     assert dialog.pages.currentIndex() == 1
     assert wait_for(lambda: dialog.pages.currentIndex() == 2)
-    assert "1 progetti e 2 script" in dialog.found_title.text() and dialog.how.isVisible()
+    assert dialog.found_title.text() == "Progetti: 1. Script: 2." and dialog.how.isVisible()
     assert window.catalog.roots() == [str((home / "Projects").resolve())]
     for box in dialog.links.values():
         assert not box.isChecked()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -180,15 +181,18 @@ class GuideDialog(QDialog):
         scripts = sum(is_script(e.path) for e in entries)
         doubts = sum(e.in_view("review") for e in entries)
         if entries:
-            title = tr("Trovati {0} progetti e {1} script", len(entries) - scripts, scripts)
-            text = tr("{0} sono da confermare: li trovi nella Panoramica con il filtro Da confermare.",
+            title = tr("Progetti: {0}. Script: {1}.", len(entries) - scripts, scripts)
+            text = tr("Sono nella Panoramica. Da confermare: {0}, con il filtro dallo stesso nome.",
                       doubts) if doubts else tr("Sono nella Panoramica, tutti già confermati.")
         else:
             title = tr("Nessun progetto trovato")
             text = tr("In queste cartelle non ci sono progetti, pagine o script riconoscibili. Torna "
                       "indietro e scegline altre.")
         self.found_title.setText(title)
-        self.found_text.setText(text + "\n" + " ".join(self.window_.messages))
+        # Le cartelle lette senza problemi non servono qui; quelle non lette sì.
+        read = tr("{0} cartelle lette.", r"\d+")
+        problems = [m for m in self.window_.messages if not re.fullmatch(read, m)]
+        self.found_text.setText("\n".join([text, *problems]))
         self.how.setVisible(bool(entries))
         self.palette.setText(tr(
             "{0} apre la ricerca da qualsiasi programma, {1} dentro DEV HUB.",

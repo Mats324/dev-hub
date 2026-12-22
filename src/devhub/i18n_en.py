@@ -436,9 +436,9 @@ ENGLISH = {
         "asks for your approval; if the command or the script changes later, it asks again.",
     "Collegamento nel menu delle applicazioni": "Shortcut in the applications menu",
     "Leggi le cartelle": "Read the folders",
-    "Trovati {0} progetti e {1} script": "Found {0} projects and {1} scripts",
-    "{0} sono da confermare: li trovi nella Panoramica con il filtro Da confermare.":
-        "{0} need a review: find them in the Overview with the To review filter.",
+    "Progetti: {0}. Script: {1}.": "Projects: {0}. Scripts: {1}.",
+    "Sono nella Panoramica. Da confermare: {0}, con il filtro dallo stesso nome.":
+        "They are in the Overview. To review: {0}, with the filter of the same name.",
     "Sono nella Panoramica, tutti già confermati.": "They are in the Overview, all confirmed.",
     "Nessun progetto trovato": "No project found",
     "In queste cartelle non ci sono progetti, pagine o script riconoscibili. Torna indietro e "
