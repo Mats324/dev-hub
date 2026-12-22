@@ -24,6 +24,7 @@ from devhub.node import (
     ACTIVE, LOCAL_ONLY, MISSES, OFFLINE, ONLINE, PATH, REFUSED, STOPPED, Config, Node, NodeError,
     Peer, Service, Status, parse_service, parse_status, read_service,
 )
+from conftest import fit, dispose
 
 
 
@@ -336,7 +337,7 @@ def window(tmp_path, make, web):
     window.other = make(DEBIAN, [Service("Immich", "http", there)], [PC])
     window.show()
     yield window
-    window.close()
+    dispose(window)
     catalog.close()
 
 
@@ -601,7 +602,7 @@ def test_dialog_excludes_and_renames_containers(window, monkeypatch):
 
 
 def test_card_size_changes_columns_and_is_saved(window):
-    window.resize(1200, 760)
+    fit(window, 1200, 760)
     QApplication.processEvents()
     tiles = window.overview.items
     before = tiles.columns()
@@ -675,7 +676,7 @@ def click_tag(view, row, tag):
 
 
 def test_tags_are_clickable_everywhere(window):
-    window.resize(1200, 760)
+    fit(window, 1200, 760)
     window.catalog.set_favorite(window.catalog.entries()[0].id, True)
     window.go("home")
     QApplication.processEvents()
@@ -701,7 +702,7 @@ def test_cards_fill_each_row_at_any_width(window):
     for size in (70, 100, 160):
         window.change_preferences(card_size=size)
         for width in range(760, 1700, 53):
-            window.resize(width, 760)
+            fit(window, width, 760)
             QApplication.processEvents()
             page.show_sections([Section("pc", "", tiles_in)], "", "")
             QApplication.processEvents()
@@ -731,7 +732,7 @@ def test_star_and_play_on_cards(window, monkeypatch):
     monkeypatch.setattr(ui_module.QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
     # Senza profilo l'avvio chiede di approvarne uno: niente parte da solo.
     monkeypatch.setattr(window, "add_profile", lambda: launched.append(window.selected()))
-    window.resize(1200, 760)
+    fit(window, 1200, 760)
     window.other.cycle()
     window.node.cycle()
     window.toggle_all_projects()  # il progetto di prova non è né preferito né recente
@@ -832,7 +833,7 @@ def test_icon_file_is_a_real_icon(window, tmp_path, monkeypatch):
 
 def test_overview_lists_favorites_recent_and_review(window):
     entry = window.catalog.entries()[0]
-    window.resize(1200, 760)
+    fit(window, 1200, 760)
     window.other.cycle()
     window.node.cycle()
     for kind in ("favorites", "recent", "review"):
@@ -860,7 +861,7 @@ def test_overview_lists_favorites_recent_and_review(window):
 
 
 def test_card_views_everywhere(window):
-    window.resize(1300, 760)
+    fit(window, 1300, 760)
     window.other.cycle()
     window.node.cycle()
     window.toggle_all_projects()
@@ -908,7 +909,7 @@ def test_shown_names_drop_sorting_prefixes(tmp_path, make):
         assert found == ["Memo"]  # cercando l'anno messo davanti al nome
         assert [c.title for c in window.commands("#node") if c.entry] == ["Memo"]
     finally:
-        window.close()
+        dispose(window)
         catalog.close()
 
 
@@ -937,7 +938,7 @@ def test_overview_tools_are_grouped(window):
     assert [g.accessibleName() for g in page.tools] == ["Schede", "Vista", "Rete", "Pannelli"]
     assert page.bigger.parent() is page.tools[0] and page.detail.parent() is page.tools[3]
     assert all(not b.icon().isNull() for b in page.kind_buttons.values())
-    window.resize(820, 600)
+    fit(window, 820, 600)
     QApplication.processEvents()
     for group in page.tools:  # a finestra stretta vanno a capo interi
         assert all(b.isVisible() for b in group.findChildren(type(page.bigger)))

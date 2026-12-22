@@ -13,6 +13,7 @@ from devhub.custom import (
 from devhub.customize import CustomDialog, CustomizeDialog
 from devhub.launcher import LaunchError
 from devhub.preferences import Preferences
+from conftest import dispose
 
 SITE = Custom("my_1", "Documentazione", WEB, "https://example.com/")
 
@@ -28,8 +29,7 @@ def window(tmp_path):
     window.refresh()
     window.show()
     yield window
-    window.close()
-    window.deleteLater()
+    dispose(window)
     catalog.close()
 
 

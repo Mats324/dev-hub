@@ -10,6 +10,7 @@ from devhub.actions import ACTIONS, NOT_IN_PALETTE, problem, readable, shortcuts
 from devhub.catalog import Catalog
 from devhub.customize import CustomizeDialog
 from devhub.preferences import Preferences
+from conftest import dispose
 
 
 @pytest.fixture
@@ -23,8 +24,7 @@ def window(tmp_path):
     window.refresh()
     window.show()
     yield window
-    window.close()
-    window.deleteLater()
+    dispose(window)
     catalog.close()
 
 

@@ -11,6 +11,7 @@ from devhub import theme
 from devhub.catalog import Catalog
 from devhub.preferences import ACCENTS, NAV, Preferences, folder_names
 from devhub.scanner import scan
+from conftest import fit, dispose
 
 
 @pytest.mark.parametrize("name,accent", list(product(theme.PALETTES, ACCENTS)))
@@ -66,8 +67,7 @@ def window(tmp_path):
     window.refresh()
     window.show()
     yield window
-    window.close()
-    window.deleteLater()
+    dispose(window)
     catalog.close()
 
 
@@ -125,6 +125,7 @@ def test_panels_hide_and_keep_focus(window):
 
 @pytest.mark.parametrize("side", ["left", "right", "bottom"])
 def test_sizes_follow_preferences(window, side):
+    fit(window, 1280, 760)
     window.change_preferences(detail_side=side, detail_share=50, sidebar_share=20)
     QTest.qWait(30)
     first, second = window.body.sizes()
@@ -184,7 +185,7 @@ def test_buttons_have_a_name_and_a_usable_size(window):
 def test_large_text_does_not_cut_buttons(window, text, side):
     from PySide6.QtWidgets import QPushButton
 
-    window.resize(860, 540)
+    fit(window, 860, 540)
     window.change_preferences(text=text, detail_side=side)
     QTest.qWait(80)
     for b in window.findChildren(QPushButton):
@@ -230,7 +231,7 @@ def test_saving_skipped_folders_rescans_but_keeps_user_data(window):
 
 
 def test_dragging_a_border_changes_and_saves_the_size(window):
-    window.resize(1200, 700)
+    fit(window, 1200, 700)
     QTest.qWait(50)
     handle, before = window.body.handle(1), window.detail.width()
     start = handle.rect().center()
@@ -279,7 +280,7 @@ def test_side_panels_follow_the_window(window):
     window.change_preferences(sidebar_share=20, detail_share=40, detail_side="right")
     widths = []
     for width in (1000, 1300, 1700):
-        window.resize(width, 760)
+        fit(window, width, 760)
         QTest.qWait(30)
         total = window.frame._extent()
         side = window.sidebar.width()

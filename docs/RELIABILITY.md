@@ -60,13 +60,13 @@ Last review: version 0.2.0.
   servers on 127.0.0.x, command line, language coverage.
 - The full suite runs before every commit; during work only the affected tests run.
 - `.github/workflows/tests.yml` runs the suite on Windows and checks `node.py` on Linux with
-  Python 3.8 and 3.12.
+  Python 3.8 and 3.12. Layout tests need a window at least 1200x700: on a smaller screen they
+  are skipped and the reason is printed.
 
 ## Not verified yet
 
 Stated plainly, so nobody relies on it by mistake:
 
-- The GitHub Actions workflow has not run yet: the repository has no remote.
 - Node to node exchange has been tested between local addresses and simulated Tailscale peers,
   not yet between two real machines on a tailnet after the 0.2.0 changes.
 - `node.py` has been run on Python 3.12 (Windows and Linux); Python 3.8 is checked only for

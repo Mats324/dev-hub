@@ -18,8 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+      - name: Larger screen for layout tests
+        continue-on-error: true  # se non riesce, quei test vengono saltati con il motivo
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - run: uv sync
-      - run: uv run pytest -q
+      - run: uv run pytest -q -rs
 
   node:
     name: Network node (Linux, Python ${{ matrix.python }})

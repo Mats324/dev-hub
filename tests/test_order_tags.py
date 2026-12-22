@@ -15,6 +15,7 @@ from devhub.palette import two_lines
 from devhub.preferences import ACCENTS, ORDERS, Preferences
 from devhub.scanner import scan
 from devhub.widgets import DATA, tags
+from conftest import fit, dispose
 
 YEAR = 365 * 86400
 NOW = time.time()
@@ -105,12 +106,11 @@ def window(catalog):
     window = ui.Window(catalog)
     window.view = "all"  # questi test riguardano la libreria
     window.refresh()
-    window.resize(1200, 760)
+    fit(window, 1200, 760)
     window.show()
     yield window
     window.palette_window.hide()
-    window.close()
-    window.deleteLater()
+    dispose(window)
 
 
 def listed(window):
