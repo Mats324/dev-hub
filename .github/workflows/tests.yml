@@ -18,8 +18,8 @@ jobs:
     env:
       DEVHUB_LANG: it
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
       - name: Larger screen for layout tests
         continue-on-error: true  # se non riesce, quei test vengono saltati con il motivo
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
@@ -39,8 +39,8 @@ jobs:
     env:
       DEVHUB_LANG: it
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
       - &qt-libraries
         name: Libraries that Qt needs
         if: runner.os == 'Linux'
@@ -71,7 +71,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Linux ]; then run='xvfb-run -a -s "-screen 0 1920x1080x24"'; fi
           eval "${run:-} uv run python packaging/screenshots.py"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: pictures-${{ matrix.name }}
           retention-days: 7
@@ -90,8 +90,8 @@ jobs:
           - python: "3.12"
             os: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python }}
       - name: Runs alone, standard library only
@@ -123,8 +123,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
       - name: Inno Setup
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
@@ -132,12 +132,24 @@ jobs:
           }
       - run: uv sync --group build
       - run: uv run --group build python packaging/build.py --need-setup
-      - name: Install, start, uninstall
+      - name: Install, update from the first version, start, uninstall
+        env:
+          OLD_SHA256: 06F4171ED10DBB62CC861A98C662C5E7E2FD058CA2A2F4A623B1CAD2D52B349E
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = (Get-Item dist\DevHub-*-setup.exe).FullName
           $folder = "$env:LOCALAPPDATA\Programs\DEV HUB"
           $data = "$env:LOCALAPPDATA\DEV HUB Data"
+          # Prima la versione pubblicata più vecchia, con dati suoi: la nuova ci si installa sopra.
+          Invoke-WebRequest "https://github.com/Mats324/dev-hub/releases/download/v0.3.0/DevHub-0.3.0-setup.exe" -OutFile old.exe
+          if ((Get-FileHash old.exe).Hash -ne $env:OLD_SHA256) { throw 'old setup: wrong checksum' }
+          $p = Start-Process .\old.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode) { throw "old setup: $($p.ExitCode)" }
+          $app = Start-Process "$folder\DevHub.exe" -PassThru
+          Start-Sleep 8
+          Stop-Process $app -Force; $app.WaitForExit()
+          uv run python packaging/upgrade_check.py write "$data\devhub.db"
+          if ($LASTEXITCODE) { throw 'old data' }
           $p = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
           if ($p.ExitCode) { throw "setup: $($p.ExitCode)" }
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\DEV HUB.lnk")) { throw 'no Start menu shortcut' }
@@ -148,6 +160,8 @@ jobs:
           Start-Sleep 8
           if ($app.HasExited) { throw "closed by itself: $($app.ExitCode)" }
           if (-not (Test-Path "$data\devhub.db")) { throw 'no data folder' }
+          uv run python packaging/upgrade_check.py read "$data\devhub.db"
+          if ($LASTEXITCODE) { throw 'data lost in the update' }
           Get-Content "$data\devhub.log"  # a failed start shows a window and stays open
           if (Select-String -Quiet -Path "$data\devhub.log" -Pattern 'Traceback') { throw 'errors in the log' }
           Stop-Process $app -Force; $app.WaitForExit()
@@ -155,7 +169,7 @@ jobs:
           Start-Sleep 3
           if (Test-Path "$folder\DevHub.exe") { throw 'still installed' }
           if (-not (Test-Path "$data\devhub.db")) { throw 'user data deleted' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-files
           if-no-files-found: error
@@ -180,8 +194,8 @@ jobs:
     env:
       QT_QPA_PLATFORM: ${{ startsWith(matrix.os, 'ubuntu') && 'xcb' || 'cocoa' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
       - *qt-libraries
       - run: uv sync --group build
       - name: Build and self-check
@@ -211,7 +225,7 @@ jobs:
           cat "$data/devhub.log"
           if grep -q Traceback "$data/devhub.log"; then exit 1; fi
           kill $app
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-files-${{ matrix.os }}
           if-no-files-found: error

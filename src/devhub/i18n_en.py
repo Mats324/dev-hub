@@ -411,6 +411,42 @@ ENGLISH = {
     "Il comando o il suo script è cambiato dall'ultima approvazione.":
         "The command or its script changed since the last approval.",
     "Contenuto dello script": "Script content",
+    # Script e prima apertura
+    "Per avviare uno script .sh su Windows serve Git for Windows.":
+        "Starting a .sh script on Windows needs Git for Windows.",
+    "{0} è uno script per Windows: qui non può partire.":
+        "{0} is a Windows script: it cannot run here.",
+    "Per avviare {0} serve PowerShell (pwsh).": "Starting {0} needs PowerShell (pwsh).",
+    "Configurazione guidata": "Guided setup",
+    "prima apertura inizio aiuto cartelle": "first start help folders",
+    "Indietro": "Back", "Più tardi": "Later", "Ho finito": "Done",
+    "Dove tieni progetti e script?": "Where do you keep projects and scripts?",
+    "Scegli una o più cartelle. DEV HUB le legge soltanto: non modifica i file e non esegue ciò che "
+    "trova.":
+        "Choose one or more folders. DEV HUB only reads them: it does not change files and does not "
+        "run what it finds.",
+    "Cartelle da leggere": "Folders to read", "Spazio sceglie o toglie": "Space selects or clears",
+    "Scegli un'altra cartella": "Choose another folder",
+    "Lettura delle cartelle": "Reading the folders",
+    "Puoi chiudere questa finestra: la lettura continua.":
+        "You can close this window: reading goes on.",
+    "Per avviare qualcosa selezionalo e premi Avvia. La prima volta DEV HUB mostra il comando e "
+    "chiede la tua approvazione; se poi il comando o lo script cambia, la chiede di nuovo.":
+        "To start something, select it and press Start. The first time DEV HUB shows the command and "
+        "asks for your approval; if the command or the script changes later, it asks again.",
+    "Collegamento nel menu delle applicazioni": "Shortcut in the applications menu",
+    "Leggi le cartelle": "Read the folders",
+    "Trovati {0} progetti e {1} script": "Found {0} projects and {1} scripts",
+    "{0} sono da confermare: li trovi nella Panoramica con il filtro Da confermare.":
+        "{0} need a review: find them in the Overview with the To review filter.",
+    "Sono nella Panoramica, tutti già confermati.": "They are in the Overview, all confirmed.",
+    "Nessun progetto trovato": "No project found",
+    "In queste cartelle non ci sono progetti, pagine o script riconoscibili. Torna indietro e "
+    "scegline altre.":
+        "These folders hold no recognizable project, page or script. Go back and choose others.",
+    "{0} apre la ricerca da qualsiasi programma, {1} dentro DEV HUB.":
+        "{0} opens the search from any program, {1} inside DEV HUB.",
+    "{0} apre la ricerca dei comandi.": "{0} opens the command search.",
     # Linux e macOS
     "Come il sistema": "Same as the system",
     "Tema: Come il sistema": "Theme: Same as the system",

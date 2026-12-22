@@ -1,0 +1,57 @@
+# Changelog
+
+What changes for people who use DEV HUB. Newest first. Versions follow
+[semantic versioning](https://semver.org): before 1.0, a new minor version may change behavior.
+
+## [Unreleased]
+
+## [0.6.0]
+
+### Added
+
+- Single scripts are found as entries of their own: `.bat`, `.cmd` and `.ps1` for Windows, `.sh`,
+  `.bash`, `.zsh` and `.command` for Linux and macOS. Their first comment becomes the description.
+  `#script`, `#batch`, `#powershell` and `#shell` filter them. After updating, use **Rescan**.
+- `.sh` scripts start on Windows too, with the bash of Git for Windows. `.ps1` scripts start on
+  Linux and macOS when PowerShell is installed.
+- Guided setup at first start: choose folders, read them, see what was found. It can be opened again
+  from the command palette.
+
+### Changed
+
+- Python environments are skipped whatever their folder is called.
+- On Linux and macOS a script without the execute permission runs with the interpreter named in its
+  first line, not always with `sh`.
+
+## [0.5.0]
+
+### Added
+
+- The desktop app runs on Linux x86_64 and macOS (Apple and Intel), with packages for each.
+- The palette can be opened with the command `DevHub --palette`, for a shortcut assigned in the
+  system's keyboard settings.
+
+### Fixed
+
+- A very long folder name no longer cuts the buttons of the project card.
+
+## [0.4.0]
+
+### Added
+
+- A notice when a new version is out, and the version of each approved node in the Network window.
+  Nothing is downloaded or installed on its own.
+- A local error log and **Show diagnostics**, which removes paths, addresses and names.
+- One copy of the catalog a day, the last seven, and a guided restore if the catalog is damaged.
+- Export and import of catalog and images. Command approvals are never carried over.
+
+## [0.3.0]
+
+First public version: project catalog, search, command palette, approved start commands, web services
+shared between Tailscale nodes, Windows installer, `install.sh` for Linux nodes.
+
+[Unreleased]: https://github.com/Mats324/dev-hub/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Mats324/dev-hub/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/Mats324/dev-hub/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/Mats324/dev-hub/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/Mats324/dev-hub/releases/tag/v0.3.0

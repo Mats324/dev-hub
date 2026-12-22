@@ -15,7 +15,7 @@ from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from devhub.i18n import tr
 from devhub.names import display_name, name_year
 from devhub.query import Query, parse, tag_key
-from devhub.scanner import Project, ScanResult, file_key, folder_dates
+from devhub.scanner import Project, ScanResult, file_key, folder_dates, is_script
 from devhub.system import LINUX
 
 SCHEMA_VERSION = 4
@@ -141,7 +141,7 @@ class Entry:
         states = {
             "favorite": self.favorite, "review": not self.confirmed and not self.missing,
             "confirmed": self.confirmed, "missing": self.missing, "running": self.id in running,
-            "recent": self.last_opened_at is not None,
+            "recent": self.last_opened_at is not None, "script": is_script(self.path),
         }
         if tag in states:
             return states[tag]

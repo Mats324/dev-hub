@@ -47,8 +47,15 @@ ENTRY_FILES = {"main.py": "Python", "app.py": "Python", "index.html": "Web"}
 SOURCE_SUFFIXES = {
     ".py": "Python", ".pyw": "Python", ".js": "JavaScript", ".ts": "TypeScript",
     ".java": "Java", ".cs": "C#", ".rs": "Rust", ".go": "Go", ".html": "Web",
-    ".ps1": "PowerShell", ".bat": "Batch", ".cmd": "Batch",
+    ".ps1": "PowerShell", ".bat": "Batch", ".cmd": "Batch", ".sh": "Shell", ".bash": "Shell",
+    ".zsh": "Shell", ".command": "Shell",
 }
+# Script singoli, fuori dai progetti: ognuno è una voce del catalogo.
+WINDOWS_SCRIPTS = {".bat", ".cmd", ".ps1"}
+UNIX_SCRIPTS = {".sh", ".bash", ".zsh", ".command"}
+MAX_SCRIPTS = 20  # oltre, una sola voce per tutta la cartella
+# Con questi file accanto la cartella è un programma scaricato: i suoi script sono da confermare.
+PROGRAM_SUFFIXES = {".exe", ".dll", ".so", ".dylib", ".jar", ".msi"}
 # Nomi che da soli non dicono quale progetto sia: si antepone la cartella superiore.
 GENERIC_NAMES = {
     "android", "ios", "web", "client", "server", "frontend", "backend", "app", "api", "test",
@@ -60,7 +67,8 @@ TEMPLATE_README = (
     "this template provides a minimal setup to get react working",
     "seasoned astronaut? delete this file",
 )
-BUILD_WRAPPERS = {"gradlew.bat", "mvnw.cmd"}
+BUILD_WRAPPERS = {"gradlew.bat", "mvnw.cmd", "gradlew", "mvnw"}
+NOT_TOOLS = BUILD_WRAPPERS | {"activate.bat", "activate.ps1", "deactivate.bat"}
 # Pagine HTML singole: ognuna è un progetto, aperto nel browser.
 PAGE_SUFFIXES = {".html", ".htm"}
 MAX_PAGES = 5  # oltre, è documentazione o un sito scaricato, non pagine scritte a mano
@@ -139,6 +147,8 @@ def _visit(
         result.errors.append((str(folder), exc.strerror or str(exc)))
         return []
 
+    if "pyvenv.cfg" in files:
+        return []  # ambiente Python con un nome qualsiasi: è pieno di script altrui
     result.folders += 1
     result.newest[str(folder)] = max(_times(items), default=0)
     own_git = ".git" in {d.lower() for d in dirs}
@@ -158,13 +168,15 @@ def _visit(
             found += _visit(folder / name, depth + 1, max_depth, inside, result, skipped)
 
     if project is None:
-        return found + ([] if inside_project else _pages(folder, items, dirs))
+        return found + ([] if inside_project else _loose(folder, items, dirs))
     if project.confirmed:
         return [project, *found]
     # Candidato debole: se contiene progetti certi è un contenitore.
-    strong = [p for p in found if p.confirmed]
+    # Gli script nelle sue sottocartelle non bastano: sono parte di lui.
+    strong = [p for p in found if p.confirmed and not is_script(p.path)]
     if strong:  # contenitore: le sue pagine sparse contano come quelle di ogni cartella
-        return strong + ([] if inside_project else _pages(folder, items, dirs))
+        strong += [p for p in found if p.confirmed and is_script(p.path)]
+        return strong + ([] if inside_project else _loose(folder, items, dirs))
     return [project]
 
 
@@ -214,6 +226,86 @@ def _evaluate(folder: Path, files: dict[str, str], own_git: bool) -> Project | N
         image=_image(folder, files),
         file_key=file_key(folder),
     )
+
+
+def is_script(path: str) -> bool:
+    """Voce del catalogo che è uno script singolo e non una cartella."""
+    return _script_language(Path(path).suffix.lower()) != ""
+
+
+def _script_language(suffix: str) -> str:
+    return SOURCE_SUFFIXES[suffix] if suffix in WINDOWS_SCRIPTS | UNIX_SCRIPTS else ""
+
+
+def _loose(folder: Path, items: list[os.DirEntry], dirs: list[str]) -> list[Project]:
+    return _pages(folder, items, dirs) + _scripts(folder, items)
+
+
+def _scripts(folder: Path, items: list[os.DirEntry]) -> list[Project]:
+    """Script per Windows, Linux e macOS in una cartella che non è un progetto.
+
+    Si trovano tutti su ogni sistema; il comando si propone solo dove lo script può girare.
+    """
+    found = []
+    for item in sorted(items, key=lambda e: e.name.lower()):
+        low = item.name.lower()
+        try:
+            if low in NOT_TOOLS or not item.is_file(follow_symlinks=False):
+                continue
+            info = item.stat(follow_symlinks=False)
+        except OSError:
+            continue
+        path = folder / item.name
+        if info.st_size and _script_language(path.suffix.lower()):
+            found.append((path, info))
+    if not found:
+        return []
+    others = {Path(e.name).suffix.lower() for e in items}
+    confirmed = not others & PROGRAM_SUFFIXES
+    score = PROJECT_SCORE if confirmed else CANDIDATE_SCORE
+    if len(found) > MAX_SCRIPTS:
+        languages = sorted({_script_language(p.suffix.lower()) for p, _ in found})
+        return [Project(
+            path=str(folder), name=_name(folder), score=score, confirmed=confirmed,
+            languages=languages, evidence=[f"{len(found)} script (+{score})"],
+            file_key=file_key(folder), created=_created(folder, _times(items)))]
+    result = []
+    for path, info in found:
+        suffix = path.suffix.lower()
+        native = suffix in (WINDOWS_SCRIPTS | {".sh", ".bash"} if WINDOWS
+                            else UNIX_SCRIPTS | {".ps1"})
+        result.append(Project(
+            # Con l'estensione: "copia.bat" e "copia.sh" stanno spesso insieme.
+            path=str(path), name=path.name, score=score, confirmed=confirmed,
+            languages=[_script_language(suffix)], description=script_description(path),
+            command=_here(path.name) if native else "",
+            evidence=[f"script {'Windows' if suffix in WINDOWS_SCRIPTS else 'Linux e macOS'} "
+                      f"(+{score})"],
+            file_key=file_key(path), created=birth_time(path) or info.st_mtime,
+            modified=info.st_mtime))
+    return result
+
+
+def script_description(path: Path) -> str:
+    """Primo commento dello script, o .SYNOPSIS per PowerShell."""
+    text = _page_head(path)
+    if found := re.search(r"^[ \t#]*\.SYNOPSIS[ \t]*\r?\n(.+?)(?:\r?\n[ \t#]*(?:\r?\n|\.[A-Z]|#>)|\Z)",
+                          text, re.S | re.M | re.I):
+        return " ".join(found[1].replace("#", " ").split())[:300]
+    mark = (r"@?(?:rem\b|::)" if path.suffix.lower() in (".bat", ".cmd") else r"#")
+    # Prima del commento sono ammesse solo le righe con cui iniziano quasi tutti gli script.
+    usual = re.compile(r"\s*$|#!|@?echo off\s*$|@?setlocal|@?chcp\b|@?cls\s*$|set -|param\(", re.I)
+    lines: list[str] = []
+    for line in text.lstrip("\ufeff").splitlines()[:60]:
+        comment = re.match(rf"\s*{mark}(?!!)(.*)", line, re.I)
+        words = comment[1].strip(" \t#*=-_:") if comment else ""
+        if re.search(r"[^\W\d_]{3}", words) and not re.match(r"shellcheck|-\*-|vim?:|coding", words):
+            lines.append(words)
+        elif lines:
+            break  # fine del primo blocco
+        elif not comment and not usual.match(line):
+            break
+    return " ".join(lines)[:300]
 
 
 def _pages(folder: Path, items: list[os.DirEntry], dirs: list[str]) -> list[Project]:
@@ -488,7 +580,7 @@ def _command(folder: Path, files: dict[str, str], pyproject: dict, package: dict
         return "flutter run"
     # Accanto ai sorgenti un .exe è quasi sempre uno strumento di supporto, non il programma.
     has_sources = any(Path(n).suffix in SOURCE_SUFFIXES for n in files)
-    suffixes = (".sh",) if not WINDOWS else (".bat", ".cmd", ".ps1") if has_sources else (".exe",)
+    suffixes = (".sh", ".command") if not WINDOWS else (".bat", ".cmd", ".ps1") if has_sources else (".exe",)
     for suffix in suffixes:
         matches = sorted(
             real for low, real in files.items()

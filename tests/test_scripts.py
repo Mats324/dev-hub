@@ -1,0 +1,131 @@
+"""Script singoli per Windows, Linux e macOS: trovarli, descriverli, avviarli."""
+
+import sys
+import time
+
+import pytest
+
+from devhub import launcher
+from devhub.catalog import Catalog
+from devhub.launcher import LaunchError, prepare
+from devhub.processes import Run
+from devhub.scanner import MAX_SCRIPTS, scan, script_description
+
+WINDOWS = sys.platform == "win32"
+
+
+def put(root, files):
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text if isinstance(text, bytes) else text.encode())
+    return root
+
+
+def found(root):
+    return {p.name: p for p in scan(root).projects}
+
+
+def finish(run):
+    end = time.monotonic() + 20
+    while not run.poll():
+        assert time.monotonic() < end
+        time.sleep(0.02)
+    run.drain()
+    return list(run.lines)
+
+
+def test_scripts_of_every_system_are_found_everywhere(tmp_path):
+    items = found(put(tmp_path, {
+        "attrezzi/copia.bat": "echo", "attrezzi/copia.sh": "echo", "attrezzi/pulisci.PS1": "ls",
+        "attrezzi/apri.command": "ls", "attrezzi/x.zsh": "ls", "attrezzi/note.txt": "x",
+        "attrezzi/vuoto.sh": "", "attrezzi/gradlew.bat": "x"}))
+    assert set(items) == {"copia.bat", "copia.sh", "pulisci.PS1", "apri.command", "x.zsh"}
+    assert all(p.confirmed for p in items.values())
+    assert items["copia.bat"].languages == ["Batch"] and items["copia.sh"].languages == ["Shell"]
+    assert items["pulisci.PS1"].languages == ["PowerShell"] and items["pulisci.PS1"].command
+    assert bool(items["copia.bat"].command) == WINDOWS and items["copia.sh"].command
+    assert bool(items["apri.command"].command) != WINDOWS
+
+
+def test_scripts_of_projects_and_environments_are_not_entries(tmp_path):
+    assert set(found(put(tmp_path, {
+        "sito/package.json": "{}", "sito/scripts/build.sh": "x", "sito/avvia.bat": "x",
+        "debole/main.py": "x", "debole/strumenti/a.sh": "x",
+        "ambiente/pyvenv.cfg": "x", "ambiente/Scripts/a.bat": "x"}))) == {"sito", "debole"}
+
+
+def test_scripts_beside_a_downloaded_program_need_a_review(tmp_path):
+    items = found(put(tmp_path, {"programma/lib.dll": "x", "programma/installa.bat": "x"}))
+    assert list(items) == ["installa.bat"] and not items["installa.bat"].confirmed
+
+
+def test_many_scripts_are_one_entry(tmp_path):
+    items = found(put(tmp_path, {
+        f"mucchio/{n}.{'sh' if n % 2 else 'bat'}": "x" for n in range(MAX_SCRIPTS + 1)}))
+    assert list(items) == ["mucchio"] and items["mucchio"].languages == ["Batch", "Shell"]
+
+
+@pytest.mark.parametrize("name, text, expected", [
+    ("a.bat", "@echo off\r\nrem Copia le foto sul NAS\r\nREM ogni sera\r\n\r\nrem altro\r\n",
+     "Copia le foto sul NAS ogni sera"),
+    ("a.cmd", "@ECHO OFF\r\nsetlocal\r\n:: ==========\r\n:: Pulizia cache\r\n:: ==========\r\ndir",
+     "Pulizia cache"),
+    ("a.bat", "remove.exe x\r\nrem dopo\r\n", ""),
+    ("a.bat", "rem perch\xe9 no\r\n".encode("cp1252"), "perché no"),
+    ("a.sh", "#!/bin/bash\n# shellcheck disable=SC1\n#\n# Salva il database\nset -e\n# altro\n",
+     "Salva il database"),
+    ("a.sh", "#!/bin/sh\nls\n# dopo il codice\n", ""),
+    ("a.ps1", "<#\n.SYNOPSIS\n    Elenca i dischi\n    di rete\n\n.DESCRIPTION\n  Lunga\n#>\nls",
+     "Elenca i dischi di rete"),
+    ("a.ps1", "# Riavvia la stampante\nparam($x)\n", "Riavvia la stampante"),
+])
+def test_description_from_the_first_comment(tmp_path, name, text, expected):
+    put(tmp_path, {name: text})
+    assert script_description(tmp_path / name) == expected
+
+
+def test_scripts_are_searched_by_tag(tmp_path):
+    root = put(tmp_path / "r", {"a/uno.sh": "x", "a/due.bat": "x", "sito/package.json": "{}"})
+    catalog = Catalog(tmp_path / "c.db")
+    catalog.store(str(root), scan(root))
+    assert {e.name for e in catalog.search("#script")} == {"uno.sh", "due.bat"}
+    assert [e.name for e in catalog.search("#shell")] == ["uno.sh"]
+    entry = catalog.search("#shell")[0]
+    catalog.set_favorite(entry.id, True)
+    (root / "a" / "uno.sh").rename(root / "a" / "rinominato.sh")
+    catalog.store(str(root), scan(root))
+    assert [(e.id, e.name) for e in catalog.search("#shell")] == [(entry.id, "rinominato.sh")]
+    catalog.close()
+
+
+def test_shell_script_runs_and_its_content_is_approved(tmp_path):
+    put(tmp_path, {"con spazi/a b.sh": "#!/bin/bash\n[[ x == x ]] && echo \"ok $1 $(basename \"$PWD\")\"\n"})
+    folder = tmp_path / "con spazi"
+    command = '".\\a b.sh" "uno due"' if WINDOWS else "'./a b.sh' 'uno due'"
+    if WINDOWS:
+        try:
+            launcher.git_bash()
+        except LaunchError:
+            pytest.skip("Git for Windows assente")
+    first = prepare(str(folder), command)
+    assert "basename" in first.definition
+    assert finish(Run(1, first)) == ["ok uno due con spazi"]  # senza permesso vale la prima riga
+    put(folder, {"a b.sh": "#!/bin/bash\necho altro\n"})
+    assert prepare(str(folder), command).fingerprint != first.fingerprint
+
+
+def test_scripts_that_cannot_run_here_say_why(tmp_path, monkeypatch):
+    put(tmp_path, {"a.bat": "x", "a.ps1": "x", "a.sh": "x"})
+    if WINDOWS:
+        monkeypatch.setattr(launcher.shutil, "which", lambda *a, **k: None)
+        for name in ("ProgramFiles", "ProgramW6432", "LOCALAPPDATA"):
+            monkeypatch.setenv(name, str(tmp_path))
+        with pytest.raises(LaunchError, match="Git for Windows"):
+            prepare(str(tmp_path), r".\a.sh")
+        return
+    with pytest.raises(LaunchError, match="Windows"):
+        prepare(str(tmp_path), "./a.bat")
+    monkeypatch.setattr(launcher.shutil, "which", lambda *a, **k: None)
+    with pytest.raises(LaunchError, match="PowerShell"):
+        prepare(str(tmp_path), "./a.ps1")

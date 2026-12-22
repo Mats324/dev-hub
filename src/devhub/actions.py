@@ -29,6 +29,8 @@ ACTIONS = {
     "home": Action(tr("Mostra la panoramica"), "home",
                    words="servizi rete tailscale nodi collegamenti docker", featured=True),
     "network": Action(tr("Rete e condivisione"), "globe", words="tailscale nodi approva servizi"),
+    "guide": Action(tr("Configurazione guidata"), "help",
+                    words=tr("prima apertura inizio aiuto cartelle")),
     "rescan": Action(tr("Riscansiona le cartelle"), "refresh", "F5", tr("aggiorna scansione"), True),
     "add_folder": Action(tr("Aggiungi cartella"), "folder-plus", words="nuova progetto",
                          featured=True),

@@ -30,7 +30,7 @@ STATES = {
     "nontrovato": "missing", "nontrovati": "missing", "mancante": "missing",
     "inesecuzione": "running", "esecuzione": "running", "attivo": "running",
     "recente": "recent", "recenti": "recent",
-    "docker": "docker", "servizio": "service", "servizi": "service",
+    "script": "script", "scripts": "script", "docker": "docker", "servizio": "service", "servizi": "service",
     "collegamento": "link", "collegamenti": "link", "trovato": "found", "trovati": "found",
     # in inglese
     "favorite": "favorite", "favorites": "favorite", "favourite": "favorite", "starred": "favorite",

@@ -4,7 +4,7 @@ The criteria DEV HUB is held to, how each one is met, and what proves it. "Verif
 test in `tests/` exercises it or it was checked by hand on a real machine, as stated. Anything
 not verified is listed as such: nothing here is claimed without evidence.
 
-Last review: version 0.5.0.
+Last review: version 0.6.0.
 
 ## 1. Safety of the user's data and machine
 
@@ -49,7 +49,7 @@ Last review: version 0.5.0.
 | The node runs anywhere with Python | `node.py` uses only the standard library and Python 3.8 syntax | `test_node_runs_alone_on_old_python` (syntax check); run by hand on Linux with Python 3.12 |
 | One dependency for the desktop app | PySide6 only | `pyproject.toml` |
 | Two languages | Italian and English for the app and the node; a test fails if a text has no English version | `test_language.py` |
-| Installing and removing keeps user data | Program and data live in different folders; the setup is per user, without admin rights | CI installs, starts and uninstalls the Windows program; `tests/install_test.sh` for the node |
+| Installing and removing keeps user data | Program and data live in different folders; the setup is per user, without admin rights | CI installs version 0.3.0 with data, updates it to the new one, checks the data, starts and uninstalls the Windows program; `tests/install_test.sh` for the node |
 | Downloads are checked | `install.sh` verifies the SHA-256 checksum and that the file starts before replacing the old one | `tests/install_test.sh` |
 
 ## 5. Observability
@@ -63,7 +63,7 @@ Last review: version 0.5.0.
 
 ## 6. Testing
 
-- 300 automated tests, some only for one system: scanner, catalog, launcher, interface, network with real local
+- 320 automated tests, some only for one system: scanner, catalog, launcher, interface, network with real local
   servers on 127.0.0.x, command line, language coverage.
 - The full suite runs before every commit; during work only the affected tests run.
 - `.github/workflows/tests.yml` runs the suite on Windows, Linux (Xvfb) and macOS, and checks

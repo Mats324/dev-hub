@@ -10,10 +10,13 @@ locale. [Read in English](README.md).
 
 - **Trova i progetti** nelle cartelle che aggiungi: Node.js, Python, .NET, Flutter, pagine
   HTML statiche e altro. Le cartelle vengono solo lette, mai modificate.
+- **Trova gli script** per Windows (`.bat`, `.cmd`, `.ps1`), Linux e macOS (`.sh`, `.bash`, `.zsh`,
+  `.command`), ognuno con la descrizione scritta nel suo primo commento.
 - **Una panoramica** di servizi, collegamenti e progetti, con filtri (Servizi, Collegamenti,
   Progetti, Preferiti, Recenti, Da confermare), viste Elenco, Compatta e Griglia, schede di
   dimensione regolabile.
-- **Ricerca** per nome, descrizione, `#etichetta` (`#python`, `#daconfermare`, `#docker`) o data
+- **Ricerca** per nome, descrizione, `#etichetta` (`#python`, `#script`, `#daconfermare`,
+  `#docker`) o data
   (`2025`, `marzo 2025`, `creato:2025-03`, `modificato:2026`), nella finestra e nella palette
   dei comandi (`Alt+D` da qualsiasi programma).
 - **Nomi puliti**: "2024. notesApp" si legge "notesApp"; i prefissi messi per ordinare
@@ -143,6 +146,9 @@ anche Inno Setup 6. Il push di un tag come `v0.3.0` esegue tutti i test e pubbli
 
 I testi sono scritti in italiano dentro `tr()`; le versioni inglesi stanno in
 `src/devhub/i18n_en.py`, e un test fallisce se ne manca una.
+
+Per partecipare vedi [CONTRIBUTING.md](CONTRIBUTING.md); per le novità [CHANGELOG.md](CHANGELOG.md)
+(in inglese).
 
 ## Licenza
 

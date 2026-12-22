@@ -52,7 +52,7 @@ LANGUAGES = {
     "Python": "#4B8BBE", "Node.js": "#5FA04E", "JavaScript": "#E3C62B", "TypeScript": "#3178C6",
     "C#": "#9B5FC0", "Java": "#E0762F", "Flutter": "#2FB7E8", "Web": "#E5532D",
     "Rust": "#C8693F", "Go": "#12B0D6", "PHP": "#7A86C8", "PowerShell": "#4F7FD9",
-    "Batch": "#8FA33A", "Windows": "#4C9FE0",
+    "Batch": "#8FA33A", "Shell": "#4FA36B", "Windows": "#4C9FE0",
 }
 
 

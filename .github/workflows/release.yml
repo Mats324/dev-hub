@@ -21,8 +21,8 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: release-files*
           merge-multiple: true
@@ -37,9 +37,13 @@ jobs:
           test "$(ls | grep -Ec 'linux-|macos-')" = 3
       - name: Provenance
         if: ${{ !github.event.repository.private }}  # GitHub la offre ai repository pubblici
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: dist/*
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+      - name: Notes from the changelog
+        run: |
+          awk -v v="[${GITHUB_REF_NAME#v}]" '/^## /{on=($2==v);next} /^\[/{on=0} on' CHANGELOG.md > notes.md
+          grep -q '[a-z]' notes.md  # nessuna versione senza spiegazione
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}

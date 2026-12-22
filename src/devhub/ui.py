@@ -29,6 +29,7 @@ from devhub.catalog import Catalog, Entry, Profile
 from devhub.custom import FILE, WEB, existing_path, prepare_program, start_program, web_address
 from devhub.customize import CustomizeDialog
 from devhub import hotkey as global_hotkey
+from devhub.guide import GuideDialog
 from devhub.hotkey import Hotkey, native
 from devhub.i18n import qt_locale, tr
 from devhub.images import (
@@ -45,7 +46,7 @@ from devhub.preferences import CARD_STEP, ORDERS, RANGES, THEMES, Preferences
 from devhub.processes import MAX_LINES, Run, Supervisor
 from devhub.projectlist import MODES, ProjectList
 from devhub.report import ErrorBridge, ReportDialog
-from devhub.scanner import scan
+from devhub.scanner import is_script, scan
 from devhub import widgets
 from devhub.system import (
     MACOS, WINDOWS, login_path, open_code, open_path, open_terminal, open_url,
@@ -100,6 +101,8 @@ class ScanThread(QThread):
 
 
 class Window(QMainWindow):
+    scan_ended = Signal()  # tutte le cartelle lette e nel catalogo
+
     def __init__(self, catalog: Catalog, node: Node | None = None):
         super().__init__()
         self.catalog = catalog
@@ -572,7 +575,7 @@ class Window(QMainWindow):
             # Le voci doppie sono nascoste: i comandi portano ai filtri della Panoramica.
             **{kind: lambda k=kind: self.show_filter(k) for kind in (FAVORITE, RECENT)},
             "all": self.show_all_projects,
-            "network": self.configure_network, "update": self.check_updates,
+            "network": self.configure_network, "guide": self.show_guide, "update": self.check_updates,
             "export": self.export_data, "import": self.import_data,
             "diagnostics": self.show_diagnostics,
             "rescan": self.rescan, "add_folder": self.add_folder, "customize": self.customize,
@@ -1788,13 +1791,7 @@ class Window(QMainWindow):
         box.setDefaultButton(box.addButton(tr("Non ora"), QMessageBox.ButtonRole.RejectRole))
         box.exec()
         if box.clickedButton() is accept:
-            try:
-                icon = self.icon_file()
-                for place in links.PLACES:
-                    links.create(place, icon)
-                self.status.setText(tr("Collegamenti creati."))
-            except OSError as exc:
-                self.status.setText(tr("Collegamenti non creati. {0}", exc))
+            self.create_links(tuple(links.PLACES))
         box.deleteLater()
 
     def edit(self) -> None:
@@ -1842,9 +1839,11 @@ class Window(QMainWindow):
             self.ignore()
 
     def relink(self, entry: Entry) -> None:
-        if Path(entry.path).suffix.lower() in (".html", ".htm"):  # pagina singola: si sceglie il file
+        suffix = Path(entry.path).suffix
+        if suffix.lower() in (".html", ".htm") or is_script(entry.path):  # un file, non una cartella
+            kinds = tr("Pagine web (*.html *.htm)") if not is_script(entry.path) else f"*{suffix}"
             folder, _ = QFileDialog.getOpenFileName(
-                self, tr("Dove si trova ora {0}?", entry.name), "", tr("Pagine web (*.html *.htm)"))
+                self, tr("Dove si trova ora {0}?", entry.name), "", kinds)
         else:
             folder = QFileDialog.getExistingDirectory(self, tr("Dove si trova ora {0}?", entry.name))
         if not folder:
@@ -1866,6 +1865,35 @@ class Window(QMainWindow):
         accepted = box.clickedButton() is accept
         box.deleteLater()
         return accepted
+
+    # Prima apertura
+
+    def first_start(self) -> None:
+        """Senza cartelle la guida; poi, una volta sola, i collegamenti."""
+        if self.catalog.roots() or self.preferences.welcomed:
+            self.offer_links()
+        else:
+            self.show_guide()
+
+    def show_guide(self) -> None:
+        self.preferences = replace(self.preferences, welcomed=True)
+        self.save_preferences()
+        dialog = GuideDialog(self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def create_links(self, places) -> None:
+        """Scelta già fatta dall'utente: non si propone più."""
+        self.preferences = replace(self.preferences, links_offered=True)
+        self.save_preferences()
+        try:
+            icon = self.icon_file() if places else None
+            for place in places:
+                links.create(place, icon)
+            if places:
+                self.status.setText(tr("Collegamenti creati."))
+        except OSError as exc:
+            self.status.setText(tr("Collegamenti non creati. {0}", exc))
 
     # Cartelle e scansione
 
@@ -1913,6 +1941,7 @@ class Window(QMainWindow):
         self.scan_thread = None
         self.thumbnails.clear()  # le immagini nei progetti possono essere cambiate
         self.refresh(" ".join(self.messages))
+        self.scan_ended.emit()
 
     # Apertura
 
@@ -2109,7 +2138,7 @@ def main() -> int:
     if window.preferences.scan_on_start:
         window.rescan()
     if window.isVisible():
-        QTimer.singleShot(300, window.offer_links)  # dopo che la finestra è comparsa
+        QTimer.singleShot(300, window.first_start)  # dopo che la finestra è comparsa
     code = app.exec()
     diagnostics.notify = lambda: None
     if not window.quitting:  # Cmd+Q o uscita dalla sessione: non si passa da Esci

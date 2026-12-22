@@ -73,6 +73,7 @@ class Preferences:
     skip: tuple[str, ...] = ()  # nomi di cartelle da non leggere
     starred: tuple[str, ...] = ()  # servizi e collegamenti preferiti: "servizio:nodo/nome"
     links_offered: bool = False  # collegamenti su desktop e Start già proposti
+    welcomed: bool = False  # configurazione guidata già mostrata
     language: str = ""  # vuota: quella del sistema; vale dal prossimo avvio
     nav_merged: bool = True  # falso nelle scelte salvate prima dei filtri della Panoramica
 
@@ -123,7 +124,8 @@ class Preferences:
 
     def reset(self) -> Preferences:
         """Valori iniziali, conservando comandi creati e preferiti dell'utente."""
-        start = Preferences(starred=self.starred, links_offered=self.links_offered)
+        start = Preferences(starred=self.starred, links_offered=self.links_offered,
+                            welcomed=self.welcomed)
         for custom in reversed(self.custom):
             start = start.with_custom(custom)
         return start

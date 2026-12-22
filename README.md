@@ -10,9 +10,11 @@ Tailscale. Everything stays local. [Leggi in italiano](README.it.md).
 
 - **Finds projects** in the folders you add: Node.js, Python, .NET, Flutter, static HTML pages
   and more. Your folders are only read, never changed.
+- **Finds scripts** for Windows (`.bat`, `.cmd`, `.ps1`), Linux and macOS (`.sh`, `.bash`, `.zsh`,
+  `.command`), each with the description written in its first comment.
 - **One overview** of services, links and projects, with filters (Services, Links, Projects,
   Favorites, Recent, To review), list, compact and grid views, adjustable card size.
-- **Search** by name, description, `#tag` (`#python`, `#toreview`, `#docker`) or date
+- **Search** by name, description, `#tag` (`#python`, `#script`, `#toreview`, `#docker`) or date
   (`2025`, `march 2025`, `created:2025-03`, `modified:2026`), in the window and in the
   command palette (`Alt+D` from any program).
 - **Starts projects** with commands you approve. An approval is tied to the command and the
@@ -145,6 +147,8 @@ needs Inno Setup 6. Pushing a tag such as `v0.3.0` runs every test and publishes
 
 Texts are written in Italian and wrapped in `tr()`; English versions are in
 `src/devhub/i18n_en.py`, and a test fails when one is missing.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to take part and [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 ## License
 

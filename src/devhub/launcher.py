@@ -18,7 +18,7 @@ from devhub.system import WINDOWS, login_path, merged_path
 
 MANAGED = "managed"    # output nel registro, Stop disponibile
 TERMINAL = "terminal"  # finestra propria, per programmi che chiedono input
-SCRIPT_SUFFIXES = {".bat", ".cmd", ".ps1"}
+SCRIPT_SUFFIXES = {".bat", ".cmd", ".ps1", ".sh", ".bash"}
 SHELLS = {"sh", "bash", "zsh", "dash", "fish"}
 PACKAGE_MANAGERS = {"npm", "pnpm", "yarn"}
 
@@ -110,6 +110,8 @@ def prepare(project_path: str, command: str, cwd: str = "", mode: str = MANAGED)
         ])
     elif suffix in {".bat", ".cmd"}:
         command_line = _through_cmd([str(program), *argv[1:]], "/c")
+    elif suffix in {".sh", ".bash"}:
+        command_line = subprocess.list2cmdline([git_bash(), program.as_posix(), *argv[1:]])
     elif suffix in {".exe", ".com"}:
         command_line = subprocess.list2cmdline([str(program), *argv[1:]])
     else:
@@ -141,12 +143,44 @@ def _resolve(name: str, folder: Path) -> Path:
     return Path(os.path.abspath(found))
 
 
+def git_bash() -> str:
+    """bash di Git for Windows. Quello in System32 è WSL: altri percorsi, e lo Stop non lo chiude."""
+    places = [Path(os.environ.get(name, ""), "Git") for name in ("ProgramFiles", "ProgramW6432")]
+    places.append(Path(os.environ.get("LOCALAPPDATA", ""), "Programs", "Git"))
+    if git := shutil.which("git", path=child_environment().get("PATH")):
+        places += Path(git).resolve().parents[1:3]
+    for place in places:
+        if (place / "bin" / "bash.exe").is_file():
+            return str(place / "bin" / "bash.exe")
+    raise LaunchError(tr("Per avviare uno script .sh su Windows serve Git for Windows."))
+
+
 def _posix(program: Path, arguments: list[str]) -> str:
+    suffix = program.suffix.lower()
+    if suffix in {".bat", ".cmd"}:
+        raise LaunchError(tr("{0} è uno script per Windows: qui non può partire.", program.name))
+    if suffix == ".ps1":
+        powershell = shutil.which("pwsh", path=child_environment().get("PATH"))
+        if not powershell:
+            raise LaunchError(tr("Per avviare {0} serve PowerShell (pwsh).", program.name))
+        return shlex.join([powershell, "-NoProfile", "-File", str(program), *arguments])
     if os.access(program, os.X_OK):
         return shlex.join([str(program), *arguments])
-    if program.suffix.lower() == ".sh":  # scaricato o copiato: ha perso il permesso di esecuzione
-        return shlex.join(["/bin/sh", str(program), *arguments])
+    if suffix in {".sh", ".bash", ".zsh", ".command"}:
+        # Scaricato o copiato: ha perso il permesso di esecuzione. Vale la sua prima riga.
+        return shlex.join([*_interpreter(program), str(program), *arguments])
     raise LaunchError(tr("Non so come avviare {0}. Indica il programma da usare.", program.name))
+
+
+def _interpreter(program: Path) -> list[str]:
+    try:
+        with program.open("rb") as file:
+            first = file.readline(200).decode("utf-8", "replace").strip()
+        if first.startswith("#!") and (words := shlex.split(first[2:])):
+            return words
+    except (OSError, ValueError):
+        pass
+    return ["/bin/sh"]
 
 
 def _through_cmd(args: list[str], switch: str) -> str:
@@ -163,7 +197,7 @@ def _wrap_cmd(inner: str, switch: str) -> str:
 
 
 def _is_script(program: Path) -> bool:
-    if program.suffix.lower() == ".sh":
+    if program.suffix.lower() in {".sh", ".bash", ".zsh", ".command"}:
         return True
     try:
         with program.open("rb") as file:

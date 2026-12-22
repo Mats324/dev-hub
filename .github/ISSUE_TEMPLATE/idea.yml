@@ -1,0 +1,15 @@
+name: Idea
+description: Something DEV HUB should do. Qualcosa che DEV HUB dovrebbe fare.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need to do? / Che cosa devi fare?
+      description: The need first, then the solution you imagine. Prima il bisogno, poi la soluzione.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today? / Come lo fai oggi?
