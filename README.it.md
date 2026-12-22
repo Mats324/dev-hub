@@ -124,7 +124,9 @@ systemd, Home Assistant e dashboard, problemi comuni.
 ## Sicurezza
 
 - Nessun comando parte senza la tua approvazione; nulla di ciò che trova la scansione viene
-  eseguito.
+  eseguito. L'approvazione copre il comando e lo script che avvia, oppure gli `scripts` di
+  `package.json`. Non copre il resto del codice: approvato `python main.py`, una modifica a
+  `main.py` non fa chiedere di nuovo.
 - Il nodo non apre porte finché non approvi un altro nodo, ascolta solo sull'indirizzo
   Tailscale e risponde solo ai nodi approvati. Passano solo versione, nomi e indirizzi web, mai file,
   percorsi o comandi, e nessun nodo può comandarne un altro.

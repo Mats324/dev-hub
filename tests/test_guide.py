@@ -101,3 +101,12 @@ def test_closing_while_reading_keeps_the_scan(window):
 def test_nested_folders_are_read_once(tmp_path):
     a, b, c = str(tmp_path / "a"), str(tmp_path / "a" / "b"), str(tmp_path / "ab")
     assert guide.without_nested([b, a, c]) == [a, c]
+
+
+def test_guide_waits_for_a_scan_already_running(window, home):
+    window.start_scan([str(home / "Projects")])
+    dialog = guide.GuideDialog(window)
+    dialog.folders.item(0).setCheckState(Qt.CheckState.Checked)
+    assert not dialog.next.isEnabled()
+    assert wait_for(dialog.next.isEnabled)
+    dialog.deleteLater()

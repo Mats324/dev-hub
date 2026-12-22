@@ -412,6 +412,12 @@ ENGLISH = {
         "The command or its script changed since the last approval.",
     "Contenuto dello script": "Script content",
     # Script e prima apertura
+    "file sorgente": "source file", "eseguibile": "program", "pagina HTML": "HTML page",
+    "script Linux e macOS": "Linux and macOS script", "script Windows": "Windows script",
+    'In una finestra terminale un argomento non può avere insieme " e uno tra & | < > ^.':
+        'In a terminal window an argument cannot contain both " and one of & | < > ^.',
+    "[Altri {0} caratteri non mostrati: leggi il file.]":
+        "[{0} more characters not shown: read the file.]",
     "Per avviare uno script .sh su Windows serve Git for Windows.":
         "Starting a .sh script on Windows needs Git for Windows.",
     "{0} è uno script per Windows: qui non può partire.":

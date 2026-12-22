@@ -19,7 +19,8 @@ from devhub.system import WINDOWS, login_path, merged_path
 MANAGED = "managed"    # output nel registro, Stop disponibile
 TERMINAL = "terminal"  # finestra propria, per programmi che chiedono input
 SCRIPT_SUFFIXES = {".bat", ".cmd", ".ps1", ".sh", ".bash"}
-SHELLS = {"sh", "bash", "zsh", "dash", "fish"}
+SHELLS = {"sh", "bash", "zsh", "dash", "fish", "powershell", "pwsh", "cmd"}
+SHOWN = 20_000  # caratteri dello script mostrati nella richiesta
 PACKAGE_MANAGERS = {"npm", "pnpm", "yarn"}
 
 
@@ -122,7 +123,8 @@ def prepare(project_path: str, command: str, cwd: str = "", mode: str = MANAGED)
         if suffix in {".bat", ".cmd"}:
             command_line = _through_cmd([str(program), *argv[1:]], "/k")
         else:
-            command_line = _wrap_cmd(command_line, "/k")
+            _check_cmd([str(program), *argv[1:]])
+            command_line = _wrap_cmd(_quote_specials(split_command(command_line)), "/k")
 
     digest = hashlib.sha256(
         json.dumps([command_line, document, str(folder), mode, defining_data]).encode()
@@ -131,7 +133,11 @@ def prepare(project_path: str, command: str, cwd: str = "", mode: str = MANAGED)
 
 
 def _resolve(name: str, folder: Path) -> Path:
-    if any(sep in name for sep in "\\/") or (folder / name).is_file():
+    here = (folder / name).is_file()
+    if here and not WINDOWS:
+        # Come in un terminale: senza "./" vale il PATH, non un file "npm" messo nel progetto.
+        here = Path(name).suffix.lower() in {".html", ".htm"}
+    if here or any(sep in name for sep in "\\/"):
         program = Path(os.path.abspath(folder / name))
         if program.is_file():
             return program
@@ -145,8 +151,10 @@ def _resolve(name: str, folder: Path) -> Path:
 
 def git_bash() -> str:
     """bash di Git for Windows. Quello in System32 è WSL: altri percorsi, e lo Stop non lo chiude."""
-    places = [Path(os.environ.get(name, ""), "Git") for name in ("ProgramFiles", "ProgramW6432")]
-    places.append(Path(os.environ.get("LOCALAPPDATA", ""), "Programs", "Git"))
+    # Una variabile assente darebbe un percorso relativo, cioè la cartella attuale.
+    places = [Path(os.environ[name], *inside) for name, *inside in (
+        ("ProgramFiles", "Git"), ("ProgramW6432", "Git"), ("LOCALAPPDATA", "Programs", "Git"))
+        if os.environ.get(name)]
     if git := shutil.which("git", path=child_environment().get("PATH")):
         places += Path(git).resolve().parents[1:3]
     for place in places:
@@ -190,6 +198,18 @@ def _through_cmd(args: list[str], switch: str) -> str:
     return _wrap_cmd(" ".join(f'"{a}"' for a in args), switch)
 
 
+def _check_cmd(args: list[str]) -> None:
+    if any('"' in a and set(a) & set("&|<>^") for a in args):
+        raise LaunchError(tr(
+            'In una finestra terminale un argomento non può avere insieme " e uno tra & | < > ^.'))
+
+
+def _quote_specials(args: list[str]) -> str:
+    """list2cmdline cita solo gli spazi: una cartella "R&D" diventerebbe due comandi per cmd.exe."""
+    return " ".join(f'"{a}"' if set(a) & set("&|<>^()") and " " not in a and "\t" not in a
+                    else subprocess.list2cmdline([a]) for a in args)
+
+
 def _wrap_cmd(inner: str, switch: str) -> str:
     if switch == "/k" and "%" in inner:
         raise LaunchError(tr("In una finestra terminale il comando non può contenere %."))
@@ -206,6 +226,23 @@ def _is_script(program: Path) -> bool:
         raise LaunchError(tr("Script non leggibile: {0}", program.name)) from exc
 
 
+def _script_bytes(program: Path) -> bytes:
+    try:
+        return program.read_bytes()
+    except OSError as exc:
+        raise LaunchError(tr("Script non leggibile: {0}", program.name)) from exc
+
+
+def _text(data: bytes) -> str:
+    """Contenuto da mostrare. PowerShell salva spesso in UTF-16; se è lungo lo dice."""
+    encoding = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
+    text = data.decode(encoding, errors="replace")
+    if len(text) <= SHOWN:
+        return text
+    return text[:SHOWN] + "\n\n" + tr("[Altri {0} caratteri non mostrati: leggi il file.]",
+                                      len(text) - SHOWN)
+
+
 def _definition(program: Path, argv: list[str], folder: Path) -> tuple[str, str]:
     """Testo da mostrare e dati da includere nell'impronta.
 
@@ -214,14 +251,14 @@ def _definition(program: Path, argv: list[str], folder: Path) -> tuple[str, str]
     """
     # Gli script trovati nel PATH, come npm.cmd, cambiano a ogni aggiornamento: esclusi.
     named = any(sep in argv[0] for sep in "\\/") or program.is_relative_to(folder)
-    if not WINDOWS and program.name in SHELLS and len(argv) > 1 and (folder / argv[1]).is_file():
-        program, named = folder / argv[1], True  # "sh avvia.sh": conta lo script
+    if program.stem.lower() in SHELLS:  # "sh -x avvia.sh": conta lo script
+        script = next((folder / a for a in argv[1:] if (folder / a).is_file()), None)
+        if script:
+            data = _script_bytes(script)
+            return _text(data), hashlib.sha256(data).hexdigest()
     if named and (program.suffix.lower() in SCRIPT_SUFFIXES or not WINDOWS and _is_script(program)):
-        try:
-            data = program.read_bytes()
-        except OSError as exc:
-            raise LaunchError(tr("Script non leggibile: {0}", program.name)) from exc
-        return data.decode("utf-8", errors="replace")[:20_000], hashlib.sha256(data).hexdigest()
+        data = _script_bytes(program)
+        return _text(data), hashlib.sha256(data).hexdigest()
     if program.stem.lower() in PACKAGE_MANAGERS:
         try:
             package = json.loads((folder / "package.json").read_text(encoding="utf-8-sig"))

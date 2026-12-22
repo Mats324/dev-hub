@@ -129,3 +129,37 @@ def test_scripts_that_cannot_run_here_say_why(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher.shutil, "which", lambda *a, **k: None)
     with pytest.raises(LaunchError, match="PowerShell"):
         prepare(str(tmp_path), "./a.ps1")
+
+
+def test_readme_beside_scripts_does_not_hide_them(tmp_path):
+    items = found(put(tmp_path, {
+        "attrezzi/README.md": "x", "attrezzi/a.sh": "x", "attrezzi/b.bat": "x",
+        "attrezzi/rete/c.ps1": "x", "repo/.git/HEAD": "x", "repo/d.sh": "x"}))
+    assert set(items) == {"a.sh", "b.bat", "c.ps1", "repo"}
+
+
+def test_powershell_saved_in_utf16(tmp_path):
+    text = "# Riavvia la stampante\r\nls\r\n"
+    put(tmp_path, {"a.ps1": b"\xff\xfe" + text.encode("utf-16-le")})
+    assert script_description(tmp_path / "a.ps1") == "Riavvia la stampante"
+    assert launcher._text((tmp_path / "a.ps1").read_bytes()) == text
+
+
+def test_long_script_says_it_is_cut():
+    shown = launcher._text(b"x" * (launcher.SHOWN + 5))
+    assert "5 caratteri" in shown and len(shown) < launcher.SHOWN + 100
+
+
+def test_script_given_to_a_shell_is_part_of_the_approval(tmp_path):
+    shell = "powershell -NoProfile -File" if WINDOWS else "sh -x"
+    name = "a.ps1" if WINDOWS else "a.sh"
+    put(tmp_path, {name: "echo 1"})
+    first = prepare(str(tmp_path), f"{shell} {name}")
+    assert first.definition == "echo 1"
+    put(tmp_path, {name: "echo 2"})
+    assert prepare(str(tmp_path), f"{shell} {name}").fingerprint != first.fingerprint
+
+
+def test_program_with_its_start_script_stays_one_entry(tmp_path):
+    items = found(put(tmp_path, {"Sintesi vocale/motore.exe": "x", "Sintesi vocale/1. avvia.bat": "x"}))
+    assert list(items) == ["Sintesi vocale"] and not items["Sintesi vocale"].confirmed

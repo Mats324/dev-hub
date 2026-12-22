@@ -18,7 +18,8 @@ one person in spare time: there is no guaranteed response time and no reward.
 
 DEV HUB promises the following. Anything that breaks one of these is a vulnerability:
 
-- No start command runs without the user's approval, and a changed command or script asks again.
+- No start command runs without the user's approval, and a changed command or script asks again. The
+  code a program loads on its own, such as `main.py` in `python main.py`, is outside this promise.
 - Importing data never brings approvals with it.
 - Scanning only reads project folders.
 - The network node listens only on the Tailscale address, answers only approved nodes, and lets no

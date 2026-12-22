@@ -11,7 +11,7 @@ Last review: version 0.6.0.
 | Criterion | How it is met | Evidence |
 |---|---|---|
 | Project folders are never modified | The scanner only reads; edits, images and profiles live in DEV HUB's own database and `data/` folder | scanner only opens files for reading (`scanner.py`); `test_profiles_survive_rescan` |
-| Nothing runs without approval | A start command runs only after the user approves it; the approval is bound to the command and the script's content and is asked again when either changes | `test_program_needs_approval_once`, `test_changing_the_script_changes_the_approval`, `test_fingerprint_follows_script_content` |
+| Nothing runs without approval | A start command runs only after the user approves it; the approval is bound to the command and to the script it starts, also when a shell is given the script, and is asked again when either changes; code that a program loads by itself is not covered | `test_program_needs_approval_once`, `test_changing_the_script_changes_the_approval`, `test_fingerprint_follows_script_content` |
 | Found code is never executed | Commands suggested by the scan stay suggestions until approved | `test_star_and_play_on_cards` (start without a profile asks for one) |
 | Destructive actions ask first | Removing an entry, an image or a folder from DEV HUB asks for confirmation and states what is lost; files on disk are never deleted | `test_images_belong_to_the_user`; the confirmations were checked by hand, no automated test |
 | Configuration is written atomically | `network.json` is replaced in one step; an unreadable file is kept as `.damaged`, never overwritten | `test_file_changes_are_read_and_damage_is_kept` |
@@ -63,7 +63,7 @@ Last review: version 0.6.0.
 
 ## 6. Testing
 
-- 320 automated tests, some only for one system: scanner, catalog, launcher, interface, network with real local
+- 328 automated tests, some only for one system: scanner, catalog, launcher, interface, network with real local
   servers on 127.0.0.x, command line, language coverage.
 - The full suite runs before every commit; during work only the affected tests run.
 - `.github/workflows/tests.yml` runs the suite on Windows, Linux (Xvfb) and macOS, and checks

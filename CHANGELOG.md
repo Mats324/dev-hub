@@ -22,6 +22,17 @@ What changes for people who use DEV HUB. Newest first. Versions follow
 - Python environments are skipped whatever their folder is called.
 - On Linux and macOS a script without the execute permission runs with the interpreter named in its
   first line, not always with `sh`.
+- On Linux and macOS a bare command such as `npm` always means the one in `PATH`, never a file with
+  that name inside the project. Such a command may ask for approval again.
+- The approval also covers a script given to a shell, such as `powershell -File a.ps1`.
+
+### Fixed
+
+- In a terminal window on Windows, a program inside a folder such as `R&D` did not start, and part of
+  the path was read as a second command.
+- The approval window says when a script is longer than what it shows, and reads UTF-16 scripts.
+- Importing data no longer keeps image paths, which could point to another computer.
+- Diagnostics also remove the user and computer name wherever they appear.
 
 ## [0.5.0]
 

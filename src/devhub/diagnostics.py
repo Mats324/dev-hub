@@ -91,7 +91,12 @@ def clean(text: str) -> str:
             line = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "<ip>", line)
             line = re.sub(r"\b[\w.-]+\.ts\.net\b", "<host>", line)
         lines.append(line)
-    return "\n".join(lines)
+    text = "\n".join(lines)
+    # Anche dove le regole sopra non guardano, come i messaggi su più righe.
+    for private in (str(Path.home()), Path.home().name, platform.node()):
+        if len(private) > 2:
+            text = re.sub(re.escape(private), "<...>", text, flags=re.I)
+    return text
 
 
 def _tail(name: str, size: int) -> str:

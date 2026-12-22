@@ -126,6 +126,9 @@ def _strip(file: Path, images: set[str]) -> None:
                 for name, in db.execute("SELECT DISTINCT file FROM image").fetchall():
                     if name not in images:
                         db.execute("DELETE FROM image WHERE file IS ?", (name,))
+                # Percorsi di immagini nei progetti: le ritrova la prossima lettura. Uno di rete,
+                # in un file preparato da altri, farebbe contattare quel computer.
+                db.execute("UPDATE project SET image = ''")
         db.execute("VACUUM")  # altrimenti i dati tolti resterebbero leggibili nel file
     finally:
         db.close()

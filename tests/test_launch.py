@@ -178,3 +178,18 @@ def test_profiles_survive_rescan(tmp_path):
     catalog.forget(entry.id)
     assert catalog.db.execute("SELECT count(*) FROM profile").fetchone()[0] == 0
     catalog.close()
+
+
+@windows_only
+def test_terminal_window_with_an_ampersand_in_the_path(tmp_path):
+    """Senza virgolette cmd.exe eseguirebbe "D" come secondo comando."""
+    folder = tmp_path / "R&D"
+    folder.mkdir()
+    import shutil
+    shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "whoami.exe"), folder / "chi.exe")
+    launch = prepare(str(folder), r".\chi.exe", mode=TERMINAL)
+    done = subprocess.run(launch.command_line.replace(" /k ", " /c ", 1), cwd=folder,
+                          capture_output=True, text=True, timeout=20)
+    assert done.returncode == 0 and "\\" in done.stdout and not done.stderr
+    with pytest.raises(LaunchError):
+        prepare(str(folder), r'.\chi.exe "a\"&b"', mode=TERMINAL)

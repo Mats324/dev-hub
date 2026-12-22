@@ -54,6 +54,7 @@ SOURCE_SUFFIXES = {
 WINDOWS_SCRIPTS = {".bat", ".cmd", ".ps1"}
 UNIX_SCRIPTS = {".sh", ".bash", ".zsh", ".command"}
 MAX_SCRIPTS = 20  # oltre, una sola voce per tutta la cartella
+ONLY_SCRIPTS = {"Batch", "PowerShell", "Shell"}  # con un .exe accanto la voce resta la cartella
 # Con questi file accanto la cartella è un programma scaricato: i suoi script sono da confermare.
 PROGRAM_SUFFIXES = {".exe", ".dll", ".so", ".dylib", ".jar", ".msi"}
 # Nomi che da soli non dicono quale progetto sia: si antepone la cartella superiore.
@@ -123,11 +124,16 @@ def scan(root: Path, max_depth: int = 8, skip: tuple[str, ...] = ()) -> ScanResu
     # La radice scelta di solito è un contenitore: conta solo se sotto non c'è altro.
     nested = [p for p in found if p.path != str(root)]
     result.projects = nested or found
+    # Dal basso: ogni cartella dà la sua data ai progetti che la contengono.
+    owners: dict[str, list[Project]] = {}
     for project in result.projects:
-        inside = project.path.rstrip(os.sep) + os.sep
-        project.modified = max(
-            project.modified, *(when for folder, when in result.newest.items()
-             if folder == project.path or folder.startswith(inside)), 0)
+        owners.setdefault(project.path, []).append(project)
+    for folder, when in result.newest.items():
+        for place in (folder, *map(str, Path(folder).parents)):
+            for project in owners.get(place, ()):
+                project.modified = max(project.modified, when)
+            if place == str(root):
+                break
     return result
 
 
@@ -156,6 +162,8 @@ def _visit(
     # Dentro un progetto un manifest è un componente, salvo repository Git proprio.
     if not inside_project or own_git:
         project = _evaluate(folder, files, own_git)
+        if project and not project.confirmed and set(project.languages) <= ONLY_SCRIPTS:
+            project = None  # script con un README accanto: contano gli script, uno per uno
         if project:
             project.created = _created(folder, _times(items))
 
@@ -345,13 +353,15 @@ def _pages(folder: Path, items: list[os.DirEntry], dirs: list[str]) -> list[Proj
 
 
 def _page_head(path: Path) -> str:
-    """Inizio della pagina. Senza UTF-8 valido si legge come Windows-1252."""
+    """Inizio della pagina o dello script. Senza UTF-8 valido si legge come Windows-1252."""
     try:
         with open(path, "rb") as handle:
             data = handle.read(65_536)
     except OSError:
         return ""
     try:
+        if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            return data[:len(data) // 2 * 2].decode("utf-16", "replace")  # spesso PowerShell
         return data.decode("utf-8")
     except UnicodeDecodeError as exc:
         if exc.start > len(data) - 4:  # carattere tagliato a fine blocco

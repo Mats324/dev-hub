@@ -275,3 +275,11 @@ def test_second_copy_opens_the_palette(tmp_path):
         assert first.stdout.readline() == "palette\n" and first.wait(15) == 0
     finally:
         first.kill()
+
+
+def test_a_file_in_the_project_does_not_replace_a_command(folder, tmp_path, monkeypatch):
+    program(folder / "npm", "#!/bin/sh\necho falso\n")
+    program(tmp_path / "bin" / "npm", "#!/bin/sh\necho vero\n")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:/usr/bin:/bin")
+    assert finish(Run(1, prepare(str(folder), "npm"))) == ["vero"]
+    assert finish(Run(1, prepare(str(folder), "./npm"))) == ["falso"]

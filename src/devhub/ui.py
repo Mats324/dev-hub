@@ -921,7 +921,7 @@ class Window(QMainWindow):
         self.description.setText(entry.description or tr("Nessuna descrizione. Aggiungila con la matita."))
         # Spazi a larghezza zero: il percorso va a capo dopo ogni barra senza essere tagliato.
         self.path.setText(breakable(entry.path))
-        self.evidence.setText(", ".join(entry.evidence) + tr(". Totale {0}.", entry.score))
+        self.evidence.setText(", ".join(map(evidence, entry.evidence)) + tr(". Totale {0}.", entry.score))
         for widget in (self.open_button, self.terminal_button, self.code_button):
             widget.setEnabled(not entry.missing)
         self.favorite_button.setAccessibleName(
@@ -2007,6 +2007,12 @@ class Window(QMainWindow):
         if self.tray:
             self.tray.hide()
         return True
+
+
+def evidence(text: str) -> str:
+    """Indizio salvato in italiano, come "file sorgente (+15)", nella lingua scelta."""
+    head, mark, points = text.rpartition(" (")
+    return tr(head) + mark + points
 
 
 APP_ID = "DevHub.DevHub"

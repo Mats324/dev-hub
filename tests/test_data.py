@@ -159,6 +159,7 @@ def test_import_never_brings_approvals_or_foreign_files(data, tmp_path):
     database.write_bytes((data / store.DATABASE).read_bytes())
     db = sqlite3.connect(database)
     with db:
+        db.execute(r"UPDATE project SET image = '\\cattivo\x\y.png'")
         db.execute("INSERT INTO image (project_id, file, position) VALUES (1, '..\\..\\fuori.png', 9)")
     db.close()
     archive = tmp_path / "cattivo.zip"
@@ -174,6 +175,7 @@ def test_import_never_brings_approvals_or_foreign_files(data, tmp_path):
     assert db.execute("SELECT count(*) FROM image").fetchone()[0] == 0
     assert db.execute("SELECT DISTINCT approved FROM profile").fetchall() == [("",)]
     assert not db.execute("SELECT 1 FROM setting WHERE key = 'approved_commands'").fetchone()
+    assert db.execute("SELECT DISTINCT image FROM project").fetchall() == [("",)]
     db.close()
 
 
@@ -263,6 +265,8 @@ def test_report_hides_personal_text(log):
     text = diagnostics.report("projects: 3")
     for private in ("Rossi", "segreti", "100.64.0.7", "tail1234", "token", "casa"):
         assert private not in text, private
+    several = "ValueError: x\n    altra riga " + str(Path.home()) + "/segreta"
+    assert Path.home().name not in diagnostics.clean(several)
     assert 'File "app.py", line 3, in run' in text and "self.go()" in text and "projects: 3" in text
 
 

@@ -20,8 +20,8 @@ from devhub.node import (
 from devhub.query import parse
 from devhub.system import open_url
 from devhub.updates import NODE_COMMAND, newer
-from devhub.palette import Command, PaletteDelegate, matches
-from devhub.widgets import DATA, button, plain_label, set_icon
+from devhub.palette import Command, matches
+from devhub.widgets import DATA, button, plain_label
 
 SERVICE_STATES = {
     ACTIVE: tr("attivo"), STOPPED: tr("fermo"), LOCAL_ONLY: tr("risponde solo su questo computer"),

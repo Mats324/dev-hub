@@ -125,7 +125,9 @@ devhub-node list
 
 ## Security model
 
-- No command runs without your approval; nothing found during a scan is executed.
+- No command runs without your approval; nothing found during a scan is executed. The approval covers
+  the command and the script it starts, or the `scripts` of `package.json`. It does not cover the rest
+  of the code: after approving `python main.py`, a change in `main.py` does not ask again.
 - The node opens no port until you approve another node, listens only on the Tailscale
   address and answers only approved nodes. Only versions, names and web addresses are exchanged, never
   files, paths or commands, and no node can control another.

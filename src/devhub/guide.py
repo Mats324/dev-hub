@@ -141,7 +141,9 @@ class GuideDialog(QDialog):
         (self.folders if index == 0 else self.next).setFocus()
 
     def update_buttons(self) -> None:
-        self.next.setEnabled(self.pages.currentIndex() != 0 or bool(self.chosen()))
+        # Una lettura alla volta: se ce n'è già una il pulsante si riaccende quando finisce.
+        self.next.setEnabled(self.pages.currentIndex() != 0 or (
+            bool(self.chosen()) and self.window_.scan_thread is None))
 
     def _add(self, path: str, checked: bool) -> None:
         item = QListWidgetItem(path, self.folders)
@@ -166,7 +168,8 @@ class GuideDialog(QDialog):
 
     def advance(self) -> None:
         if self.pages.currentIndex() == 0:
-            roots = without_nested([str(Path(f).resolve()) for f in self.chosen()])
+            roots = without_nested(list(dict.fromkeys(
+                str(Path(f).resolve()) for f in self.chosen())))
             if roots:
                 self.show_page(1)
                 self.window_.start_scan(roots)
@@ -176,6 +179,7 @@ class GuideDialog(QDialog):
 
     def scan_ended(self) -> None:
         if self.pages.currentIndex() != 1:
+            self.update_buttons()
             return
         entries = [e for e in self.window_.catalog.entries() if not e.ignored]
         scripts = sum(is_script(e.path) for e in entries)
