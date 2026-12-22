@@ -63,7 +63,7 @@ def test_which_keys_are_allowed(key, good):
 
 def test_names_are_readable():
     assert readable("Ctrl+Return") == ("Cmd+Invio" if sys.platform == "darwin" else "Ctrl+Invio")
-    assert readable("Alt+Shift+F1").endswith("Maiusc+F1")
+    assert readable("Alt+Shift++").endswith("+Maiusc++")
     assert readable("F5") == "F5" and readable("") == ""
 
 

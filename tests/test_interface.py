@@ -185,7 +185,7 @@ def test_buttons_have_a_name_and_a_usable_size(window):
 @pytest.mark.parametrize("text", [100, 150, 200])
 @pytest.mark.parametrize("side", ["left", "right", "bottom"])
 def test_large_text_does_not_cut_buttons(window, text, side):
-    from PySide6.QtWidgets import QPushButton
+    from PySide6.QtWidgets import QPushButton, QWidget
 
     fit(window, 860, 540)
     window.change_preferences(text=text, detail_side=side)
