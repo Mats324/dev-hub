@@ -411,6 +411,22 @@ ENGLISH = {
     "Il comando o il suo script è cambiato dall'ultima approvazione.":
         "The command or its script changed since the last approval.",
     "Contenuto dello script": "Script content",
+    # Linux e macOS
+    "Come il sistema": "Same as the system",
+    "Tema: Come il sistema": "Theme: Same as the system",
+    "{0} è riservata al sistema.": "{0} is reserved by the system.",
+    "Nessun terminale trovato. Installa per esempio gnome-terminal o xterm.":
+        "No terminal found. Install one, for example gnome-terminal or xterm.",
+    "Menu delle applicazioni": "Applications menu",
+    "Voce nel menu delle applicazioni": "Entry in the applications menu",
+    "Avvia DEV HUB all'accesso": "Start DEV HUB at login",
+    "Avvio automatico non modificato. {0}": "Automatic start not changed. {0}",
+    "Nelle impostazioni della tastiera del sistema assegna una scorciatoia a questo comando:":
+        "In the system's keyboard settings, assign a shortcut to this command:",
+    "Comando che apre la palette": "Command that opens the palette",
+    "Vuoi aprire DEV HUB dal desktop e dal menu delle applicazioni?":
+        "Do you want to open DEV HUB from the desktop and the applications menu?",
+    "Collegamenti creati.": "Shortcuts created.",
     # Dati e diagnostica
     "DEV HUB non è partito.\n\n{0}\n\nI dettagli sono nel registro:\n{1}":
         "DEV HUB did not start.\n\n{0}\n\nDetails are in the log:\n{1}",

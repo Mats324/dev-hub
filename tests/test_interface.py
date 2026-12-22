@@ -287,7 +287,8 @@ def test_side_panels_follow_the_window(window):
         expected = min(max(total * 0.2, window.sidebar.minimumWidth()), theme.px(480))
         assert abs(side - expected) <= 3, width
         body = window.body.sizes()[window.body.indexOf(window.detail)]
-        assert abs(body - window.body._extent() * 0.4) <= 3, width
+        expected = max(window.body._extent() * 0.4, window.detail.minimumWidth())
+        assert abs(body - expected) <= 3, width
         widths.append(side)
     assert widths[0] < widths[1] < widths[2]  # cresce con la finestra
     window.frame.moveSplitter(window.frame.sizes()[0] + 120, 1)

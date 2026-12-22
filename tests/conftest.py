@@ -1,5 +1,7 @@
 """Aiuti comuni ai test con finestre."""
 
+import sys
+
 import pytest
 from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication
@@ -28,3 +30,7 @@ def dispose(window) -> None:
     window.deleteLater()
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     QApplication.processEvents()
+
+
+windows_only = pytest.mark.skipif(sys.platform != "win32", reason="riguarda solo Windows")
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="riguarda solo Linux e macOS")

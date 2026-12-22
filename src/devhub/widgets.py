@@ -104,7 +104,7 @@ def button(text: str, action, icon: str = "", name: str = "", tip: str = "") -> 
 
 def _place(entry: Entry) -> str:
     """Senza descrizione, la cartella che lo contiene aiuta a riconoscerlo."""
-    parent = entry.location.rpartition("\\")[0]
+    parent = max(entry.location.rpartition(s)[0] for s in "\\/")
     return f"In {parent}" if parent else tr("Nessuna descrizione")
 
 
@@ -427,7 +427,7 @@ class ApprovalDialog(QDialog):
             (tr("Cartella"), launch.cwd),
         ):
             layout.addWidget(plain_label("field", label))
-            layout.addWidget(plain_label("command", value.replace("\\", "\\\u200b")))
+            layout.addWidget(plain_label("command", value.replace("\\", "\\\u200b").replace("/", "/\u200b")))
         if launch.definition:
             layout.addWidget(plain_label("field", tr("Contenuto dello script")))
             script = QPlainTextEdit(launch.definition, objectName="log")

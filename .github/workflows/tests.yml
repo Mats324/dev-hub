@@ -26,6 +26,38 @@ jobs:
       - run: uv sync
       - run: uv run pytest -q -rs
 
+  app-posix:
+    name: Desktop app (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest }
+          - { name: macOS, os: macos-latest }
+    env:
+      DEVHUB_LANG: it
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - &qt-libraries
+        name: Libraries that Qt needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy xvfb desktop-file-utils libegl1 libgl1 libdbus-1-3 \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
+      - run: uv sync
+      - name: Tests
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" uv run pytest -q -rs
+          else
+            uv run pytest -q -rs
+          fi
+
   node:
     name: Network node (Linux, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
@@ -114,3 +146,57 @@ jobs:
             dist/node.py
             dist/install.sh
             dist/SHA256SUMS
+
+  package-posix:
+    name: Program (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux x86_64, os: ubuntu-22.04 }  # la più vecchia: gira anche sulle recenti
+          - { name: macOS Apple, os: macos-latest }
+          - { name: macOS Intel, os: macos-15-intel }
+    env:
+      QT_QPA_PLATFORM: ${{ startsWith(matrix.os, 'ubuntu') && 'xcb' || 'cocoa' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - *qt-libraries
+      - run: uv sync --group build
+      - name: Build and self-check
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; fi
+          ${run:-} uv run --group build python packaging/build.py
+      - name: Extract, start, open the palette, stop
+        run: |
+          mkdir /tmp/try && cd /tmp/try
+          if [ "$RUNNER_OS" = Linux ]; then
+            tar xzf "$GITHUB_WORKSPACE"/dist/DevHub-*.tar.gz
+            program=/tmp/try/DevHub/DevHub data="$HOME/.local/share/dev-hub"
+            Xvfb :77 -screen 0 1920x1080x24 & export DISPLAY=:77; sleep 2
+          else
+            ditto -x -k "$GITHUB_WORKSPACE"/dist/DevHub-*.zip .
+            codesign --verify --deep --strict DevHub.app
+            program=/tmp/try/DevHub.app/Contents/MacOS/DevHub
+            data="$HOME/Library/Application Support/DEV HUB"
+          fi
+          "$program" & app=$!
+          sleep 10
+          kill -0 $app || { echo "closed by itself"; cat "$data/devhub.log"; exit 1; }
+          "$program" --palette  # la seconda copia parla alla prima e finisce
+          sleep 2
+          kill -0 $app
+          test -f "$data/devhub.db"
+          cat "$data/devhub.log"
+          if grep -q Traceback "$data/devhub.log"; then exit 1; fi
+          kill $app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files-${{ matrix.os }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/DevHub-*
+            dist/SHA256SUMS-*

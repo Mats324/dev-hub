@@ -1,6 +1,8 @@
 import sqlite3
 
 import pytest
+
+from conftest import windows_only
 from PySide6.QtGui import QColor, QImage
 
 from devhub.catalog import Catalog
@@ -132,6 +134,7 @@ def test_palette_order():
     assert [c.title for c in arrange("chiu", [], actions)] == ["Esci"]
 
 
+@windows_only
 def test_hotkey_conflict_is_reported():
     unusual = CTRL | SHIFT | ALT
     first, second = Hotkey(unusual), Hotkey(unusual)

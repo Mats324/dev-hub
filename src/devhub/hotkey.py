@@ -1,13 +1,20 @@
-"""Scorciatoia globale di Windows. Qt non la offre: serve RegisterHotKey."""
+"""Scorciatoia globale di Windows. Qt non la offre: serve RegisterHotKey.
+
+Altrove SUPPORTED è falso: la si assegna nelle impostazioni del sistema al comando con --palette,
+che funziona anche con Wayland, dove un programma non può ascoltare la tastiera degli altri.
+"""
 
 from __future__ import annotations
 
 import ctypes
 import threading
-from ctypes import wintypes
 
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QKeySequence
+
+from devhub.system import WINDOWS
+
+SUPPORTED = WINDOWS
 
 ALT, CTRL, SHIFT, WIN, NO_REPEAT = 1, 2, 4, 8, 0x4000
 SPACE = 0x20
@@ -22,23 +29,26 @@ KEYS = {
     Qt.Key.Key_Right: 0x27, Qt.Key.Key_Down: 0x28,
 }
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
-user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
-user32.GetMessageW.argtypes = [
-    ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
-user32.PeekMessageW.argtypes = [
-    ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT, wintypes.UINT]
-user32.PostThreadMessageW.argtypes = [
-    wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-user32.VkKeyScanW.argtypes = [wintypes.WCHAR]
-user32.VkKeyScanW.restype = ctypes.c_short
+if SUPPORTED:
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+    user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.GetMessageW.argtypes = [
+        ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+    user32.PeekMessageW.argtypes = [
+        ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT, wintypes.UINT]
+    user32.PostThreadMessageW.argtypes = [
+        wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.VkKeyScanW.argtypes = [wintypes.WCHAR]
+    user32.VkKeyScanW.restype = ctypes.c_short
 
 
 def native(key: str) -> tuple[int, int]:
     """Modificatori e codice virtuale di "Alt+D"; codice 0 se il tasto non è previsto."""
     sequence = QKeySequence(key)
-    if sequence.count() != 1:
+    if not SUPPORTED or sequence.count() != 1:
         return 0, 0
     held, code = sequence[0].keyboardModifiers(), sequence[0].key()
     modifiers = sum(

@@ -10,12 +10,13 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
 from devhub.i18n import tr
 from devhub.names import display_name, name_year
 from devhub.query import Query, parse, tag_key
 from devhub.scanner import Project, ScanResult, file_key, folder_dates
+from devhub.system import LINUX
 
 SCHEMA_VERSION = 4
 STOPWORDS = set(
@@ -45,6 +46,9 @@ CREATE VIRTUAL TABLE project_fts USING fts5(
     name, description, languages, path, tokenize = "unicode61 remove_diacritics 2"
 );
 """
+
+if LINUX:  # lì "App" e "app" sono due cartelle diverse
+    SCHEMA = SCHEMA.replace(" COLLATE NOCASE", "")
 
 PROFILE_SCHEMA = """
 CREATE TABLE profile (
@@ -272,11 +276,11 @@ class Catalog:
             "SELECT id FROM project WHERE path = ?", (project.path,)
         ).fetchone()
         if row is None and project.file_key:
-            # Stessa cartella NTFS e vecchio percorso sparito: è stata spostata.
+            # Stessa cartella nel disco e vecchio percorso sparito: è stata spostata.
             row = next(
                 (r for r in self.db.execute(
                     "SELECT id, path FROM project WHERE file_key = ?", (project.file_key,))
-                 if not os.path.exists(r["path"])),
+                 if not os.path.exists(r["path"]) and _same_folder(project.file_key, r["path"], project.path)),
                 None,
             )
         values = (
@@ -510,10 +514,23 @@ class Catalog:
                 and all(e.in_period(p) for p in query.periods)]
 
 
+def _pure(path: str) -> PurePath:
+    """Un catalogo importato può contenere percorsi di un altro sistema."""
+    return PurePosixPath(path) if path.startswith("/") else PureWindowsPath(path)
+
+
+def _same_folder(key: str, old: str, new: str) -> bool:
+    """Linux riusa subito il numero di una cartella eliminata. Se il disco non conserva la data
+    di creazione, che li distingue, si segue solo chi ha lo stesso nome: un progetto nuovo non
+    deve ricevere i dati di uno cancellato."""
+    return not LINUX or key.count(":") == 2 or _pure(old).name == _pure(new).name
+
+
 def _owner(path: str, roots: list[str]) -> str | None:
     """Radice più specifica che contiene il percorso."""
-    target = PureWindowsPath(path)
-    matches = [r for r in roots if target.is_relative_to(PureWindowsPath(r))]
+    target = _pure(path)
+    matches = [r for r in roots
+               if type(_pure(r)) is type(target) and target.is_relative_to(_pure(r))]
     return max(matches, key=len, default=None)
 
 
@@ -529,7 +546,7 @@ def _entry(row: sqlite3.Row, roots: list[str], images: list[Image]) -> Entry:
     if row["image"] and not row["hide_image"] and not row["missing"]:
         images = [*images, Image(0, row["image"])]
     owner = _owner(row["path"], roots)
-    location = str(PureWindowsPath(row["path"]).relative_to(owner)) if owner else row["path"]
+    location = str(_pure(row["path"]).relative_to(_pure(owner))) if owner else row["path"]
     return Entry(
         id=row["id"], path=row["path"],
         location=row["path"] if location == "." else location,

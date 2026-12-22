@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from PySide6.QtCore import QObject, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QGuiApplication
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
@@ -18,6 +18,7 @@ from devhub.node import (
     Service, Settings, clean_ports, clean_tags, parse_service,
 )
 from devhub.query import parse
+from devhub.system import open_url
 from devhub.updates import NODE_COMMAND, newer
 from devhub.palette import Command, PaletteDelegate, matches
 from devhub.widgets import DATA, button, plain_label, set_icon
@@ -39,7 +40,7 @@ class Bridge(QObject):
 def service_commands(offers: tuple[Offer, ...], text: str = "") -> list[Command]:
     """Servizi attivi che corrispondono alla ricerca, per nome o per nodo."""
     commands = [
-        Command("box" if offer.docker else "globe", offer.name, lambda url=offer.url: QDesktopServices.openUrl(QUrl(url)),
+        Command("box" if offer.docker else "globe", offer.name, lambda url=offer.url: open_url(url),
                 tr("questo nodo") if offer.local else offer.node, offer.url,
                 words=tr("servizio {0}", offer.node) + " docker" * offer.docker,
                 tag="Docker" if offer.docker else "Trovato" if offer.found else "")

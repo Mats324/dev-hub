@@ -1,4 +1,4 @@
-"""Punto di partenza del .exe."""
+"""Punto di partenza del programma installato."""
 
 import sys
 

@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import ctypes
 import os
 import subprocess
-from ctypes import wintypes
 from dataclasses import dataclass, fields
 from pathlib import Path
 
@@ -16,6 +14,7 @@ from devhub.i18n import tr
 from devhub.launcher import (
     MANAGED, TERMINAL, Launch, LaunchError, child_environment, prepare, split_command,
 )
+from devhub.system import WINDOWS, open_path, run_in_terminal
 
 WEB, FILE, PROGRAM = "web", "file", "program"
 KINDS = {WEB: tr("Sito web"), FILE: tr("File o cartella"), PROGRAM: tr("Programma o script")}
@@ -29,11 +28,25 @@ CHOICES = {
     "play": tr("Avvio"), "star": tr("Stella"), "heart": tr("Cuore"), "clock": tr("Orologio"),
 }
 
-_is_dangerous = ctypes.WinDLL("shlwapi").AssocIsDangerous
-_is_dangerous.argtypes = [wintypes.LPCWSTR]
-_is_dangerous.restype = wintypes.BOOL
-# Non segnalati da Windows, ma un doppio clic può eseguirli.
-ALSO_RUN = {".py", ".pyw", ".ps1", ".jar", ".lnk", ".url", ".sh"}
+# Non segnalati da Windows, ma un doppio clic può eseguirli. Gli ultimi sono di Linux e macOS.
+ALSO_RUN = {".py", ".pyw", ".ps1", ".jar", ".lnk", ".url", ".sh", ".desktop", ".appimage", ".run",
+            ".app", ".command", ".tool", ".terminal", ".workflow", ".action", ".scpt", ".pkg",
+            ".mpkg", ".prefpane", ".webloc", ".inetloc", ".fileloc"}
+
+
+def _runs_code(path: Path) -> bool:
+    """Vero se aprirlo può eseguire qualcosa. Su macOS anche una cartella .app è un programma."""
+    if path.suffix.lower() in ALSO_RUN:
+        return True
+    if not path.is_file():
+        return False
+    if WINDOWS:
+        import ctypes
+        from ctypes import wintypes
+        check = ctypes.WinDLL("shlwapi").AssocIsDangerous
+        check.argtypes, check.restype = [wintypes.LPCWSTR], wintypes.BOOL
+        return bool(check(path.suffix))
+    return os.access(path, os.X_OK)
 
 
 @dataclass(frozen=True)
@@ -91,7 +104,7 @@ def existing_path(text: str) -> str:
     path = Path(text.strip().strip('"'))
     if not path.is_absolute() or not path.exists():
         raise LaunchError(tr("File o cartella non trovati: {0}", text))
-    if path.is_file() and (_is_dangerous(path.suffix) or path.suffix.lower() in ALSO_RUN):
+    if _runs_code(path):
         raise LaunchError(tr("{0} può eseguire codice: scegli il tipo Programma o script.", path.name))
     return str(path)
 
@@ -114,11 +127,11 @@ def check(custom: Custom) -> None:
 def start_program(launch: Launch) -> None:
     """Avvia e lascia libero: continua anche dopo l'uscita da DEV HUB."""
     if launch.document:
-        os.startfile(launch.document)
-        return
-    console = launch.mode == TERMINAL
-    streams = {} if console else dict.fromkeys(("stdin", "stdout", "stderr"), subprocess.DEVNULL)
-    subprocess.Popen(
-        launch.command_line, cwd=launch.cwd, env=child_environment(), **streams,
-        creationflags=subprocess.CREATE_NEW_CONSOLE if console else subprocess.CREATE_NO_WINDOW,
-    )
+        open_path(launch.document)
+    elif launch.mode == TERMINAL:
+        run_in_terminal(launch)
+    else:
+        options = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {
+            "start_new_session": True}
+        subprocess.Popen(launch.arguments, cwd=launch.cwd, env=child_environment(), **options,
+                         **dict.fromkeys(("stdin", "stdout", "stderr"), subprocess.DEVNULL))

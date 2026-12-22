@@ -10,7 +10,7 @@ from devhub.actions import ACTIONS, NOT_IN_PALETTE, problem, readable, shortcuts
 from devhub.catalog import Catalog
 from devhub.customize import CustomizeDialog
 from devhub.preferences import Preferences
-from conftest import dispose
+from conftest import dispose, windows_only
 
 
 @pytest.fixture
@@ -46,7 +46,7 @@ def choose(dialog, name):
 def test_defaults():
     chosen = Preferences()
     assert chosen.global_key == "Alt+D"
-    assert hotkey.native("Alt+D") == (hotkey.ALT, ord("D"))
+    assert not hotkey.SUPPORTED or hotkey.native("Alt+D") == (hotkey.ALT, ord("D"))
     assert shortcuts((), "Alt+D") == {name: a.key for name, a in ACTIONS.items()}
 
 
@@ -128,6 +128,7 @@ def test_palette_follows_order_and_visibility(window):
     assert {a.label for n, a in ACTIONS.items() if n not in NOT_IN_PALETTE} <= every
 
 
+@windows_only
 def test_global_key_can_change_and_reports_a_conflict(window, dialog):
     busy = hotkey.Hotkey(*hotkey.native("Ctrl+Alt+Shift+F11"))
     assert busy.activate()

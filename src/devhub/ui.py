@@ -5,17 +5,17 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shutil
 import sqlite3
 import subprocess
 import sys
+import threading
 from base64 import b64decode, b64encode
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QDateTime, QDir, QEvent, QLocale, QPoint, QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QActionGroup, QDesktopServices, QImage, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QActionGroup, QImage, QKeySequence, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QApplication, QBoxLayout, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
@@ -28,12 +28,13 @@ from devhub.actions import NOT_IN_PALETTE, problem, readable
 from devhub.catalog import Catalog, Entry, Profile
 from devhub.custom import FILE, WEB, existing_path, prepare_program, start_program, web_address
 from devhub.customize import CustomizeDialog
+from devhub import hotkey as global_hotkey
 from devhub.hotkey import Hotkey, native
 from devhub.i18n import qt_locale, tr
 from devhub.images import (
     FILE_FILTER, STORED, Gallery, ImageDialog, Thumbnails, image_files, load, to_png,
 )
-from devhub.launcher import LaunchError, child_environment, prepare
+from devhub.launcher import LaunchError, prepare
 from devhub.network import Bridge, NetworkDialog, service_commands
 from devhub.overview import (
     FAVORITE, LINK, MORE, PROJECT, RECENT, REVIEW, SERVICE, OverviewPage, Section, Tile,
@@ -46,6 +47,9 @@ from devhub.projectlist import MODES, ProjectList
 from devhub.report import ErrorBridge, ReportDialog
 from devhub.scanner import scan
 from devhub import widgets
+from devhub.system import (
+    MACOS, WINDOWS, login_path, open_code, open_path, open_terminal, open_url,
+)
 from devhub.updates import PAGE, SOURCE_COMMANDS, Updates
 from devhub.widgets import (
     DATA, DATE, RUNNING, ApprovalDialog, EditDialog, Flow, NavDelegate, ProfileDialog, Split,
@@ -594,10 +598,10 @@ class Window(QMainWindow):
             return
         try:
             if custom.kind == WEB:
-                if not QDesktopServices.openUrl(QUrl(web_address(custom.target))):
+                if not open_url(web_address(custom.target)):
                     raise LaunchError(tr("Nessun browser disponibile."))
             elif custom.kind == FILE:
-                os.startfile(existing_path(custom.target))
+                open_path(existing_path(custom.target))
             elif not self._start_approved(custom):
                 return
         except (LaunchError, OSError) as exc:
@@ -735,7 +739,7 @@ class Window(QMainWindow):
                 try:
                     autostart.set_enabled(dialog.autostart.isChecked())
                 except OSError as exc:
-                    self.status.setText(tr("Avvio con Windows non modificato. {0}", exc))
+                    self.status.setText(tr("Avvio automatico non modificato. {0}", exc))
             for place, box in dialog.links.items():
                 if box.isChecked() != links.exists(place):
                     try:
@@ -905,7 +909,7 @@ class Window(QMainWindow):
         self.dates.setVisible(bool(self.dates.text()))
         self.description.setText(entry.description or tr("Nessuna descrizione. Aggiungila con la matita."))
         # Spazi a larghezza zero: il percorso va a capo dopo ogni barra senza essere tagliato.
-        self.path.setText(entry.path.replace("\\", "\\​"))
+        self.path.setText(entry.path.replace("\\", "\\​").replace("/", "/​"))
         self.evidence.setText(", ".join(entry.evidence) + tr(". Totale {0}.", entry.score))
         for widget in (self.open_button, self.terminal_button, self.code_button):
             widget.setEnabled(not entry.missing)
@@ -1441,7 +1445,7 @@ class Window(QMainWindow):
             about = tr("Servizio di {0}{1}: {2}. Clic o Invio per aprirlo.", where,
                        tr(", container Docker") if offer.docker else "", offer.url)
         return Tile(SERVICE, offer.name, tr("porta {0}", port), "box" if offer.docker else "globe",
-                    lambda u=offer.url: QDesktopServices.openUrl(QUrl(u)), tags,
+                    lambda u=offer.url: open_url(u), tags,
                     words=tr("servizio {0}", offer.node) + " docker" * offer.docker
                     + " found trovato" * offer.found,
                     about=about, favorite=key in self.preferences.starred, key=key)
@@ -1522,7 +1526,7 @@ class Window(QMainWindow):
         return self.catalog.images_dir.parent
 
     def open_data(self) -> None:
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._folder())))
+        open_path(str(self._folder()))
 
     def export_data(self) -> None:
         parent = QApplication.activeModalWidget() or self
@@ -1660,7 +1664,7 @@ class Window(QMainWindow):
         box.setDefaultButton(accept)
         box.exec()
         if box.clickedButton() is accept:
-            QDesktopServices.openUrl(QUrl(PAGE))
+            open_url(PAGE)
         box.deleteLater()
 
     # Esecuzione in secondo piano
@@ -1686,7 +1690,9 @@ class Window(QMainWindow):
         self.status.setText(self.hotkey_error)
 
     def activate_hotkey(self) -> None:
-        """Registra in Windows la scorciatoia globale scelta."""
+        """Registra in Windows la scorciatoia globale scelta. Altrove la offre il sistema."""
+        if not global_hotkey.SUPPORTED:
+            return
         if self.hotkey:
             self.hotkey.stop()
             self.hotkey = None
@@ -1745,10 +1751,10 @@ class Window(QMainWindow):
     # Collegamenti avviabili
 
     def icon_file(self) -> Path:
-        """Icona per i collegamenti: un file .ico, rifatto col colore attuale."""
-        file = DATA_DIR / "devhub.ico"
+        """Icona per i collegamenti, rifatta col colore attuale."""
+        file = DATA_DIR / ("devhub.ico" if WINDOWS else "devhub.png")
         DATA_DIR.mkdir(exist_ok=True)
-        if not theme.icon("command", theme.ACCENT).pixmap(256, 256).save(str(file), "ICO"):
+        if not theme.icon("command", theme.ACCENT).pixmap(256, 256).save(str(file), "ICO" if WINDOWS else "PNG"):
             raise OSError(tr("icona non salvata"))
         return file
 
@@ -1764,7 +1770,8 @@ class Window(QMainWindow):
             return  # già scelti durante l'installazione
         box = QMessageBox(self)
         box.setWindowTitle(tr("Collegamenti di DEV HUB"))
-        box.setText(tr("Vuoi aprire DEV HUB dal desktop e dal menu Start?"))
+        box.setText(tr("Vuoi aprire DEV HUB dal desktop e dal menu Start?") if WINDOWS else
+                    tr("Vuoi aprire DEV HUB dal desktop e dal menu delle applicazioni?"))
         box.setInformativeText(tr("Crea il collegamento in entrambi i posti. Puoi aggiungerli o "
                                "toglierli quando vuoi in Personalizza, Generale."))
         accept = box.addButton(tr("Crea i collegamenti"), QMessageBox.ButtonRole.AcceptRole)
@@ -1775,7 +1782,7 @@ class Window(QMainWindow):
                 icon = self.icon_file()
                 for place in links.PLACES:
                     links.create(place, icon)
-                self.status.setText(tr("Collegamenti creati sul desktop e nel menu Start."))
+                self.status.setText(tr("Collegamenti creati."))
             except OSError as exc:
                 self.status.setText(tr("Collegamenti non creati. {0}", exc))
         box.deleteLater()
@@ -1916,28 +1923,13 @@ class Window(QMainWindow):
         self.refresh()
 
     def open_folder(self) -> None:
-        self._open(os.startfile)
+        self._open(open_path)
 
     def open_terminal(self) -> None:
-        def launch(path: str) -> None:
-            if terminal := shutil.which("wt"):
-                subprocess.Popen([terminal, "-d", "."], cwd=path, env=child_environment())
-            else:
-                subprocess.Popen(
-                    ["powershell.exe"], cwd=path, env=child_environment(),
-                    creationflags=subprocess.CREATE_NEW_CONSOLE,
-                )
-        self._open(launch)
+        self._open(open_terminal)
 
     def open_vscode(self) -> None:
-        def launch(path: str) -> None:
-            script = shutil.which("code")
-            # Code.exe diretto: evita il quoting fragile di cmd.exe in code.cmd.
-            exe = Path(script).resolve().parent.parent / "Code.exe" if script else None
-            if not exe or not exe.is_file():
-                raise OSError(tr("VS Code non trovato"))
-            subprocess.Popen([str(exe), path], env=child_environment())
-        self._open(launch)
+        self._open(open_code)
 
     def closeEvent(self, event) -> None:
         self.catalog.set_setting("geometry", b64encode(self.saveGeometry().data()).decode())
@@ -1982,7 +1974,7 @@ APP_ID = "DevHub.DevHub"
 
 
 def create_app() -> QApplication:
-    if sys.platform == "win32":
+    if WINDOWS:
         # Senza un'identità propria Windows raggruppa la finestra sotto pythonw.exe, con la sua icona.
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
@@ -1991,6 +1983,7 @@ def create_app() -> QApplication:
     app.setStyle("Fusion")
     app.setApplicationName("DEV HUB")
     app.setApplicationDisplayName("DEV HUB")
+    app.setDesktopFileName("devhub")  # Linux: lega la finestra alla voce del menu e alla sua icona
     QDir.addSearchPath("devhub", str(Path(__file__).parent))
     theme.apply(app, Preferences())
     app.setWindowIcon(theme.icon("command", theme.ACCENT))
@@ -2002,12 +1995,17 @@ def first_favorites(tiles) -> list[Tile]:
     return sorted(tiles, key=lambda tile: not tile.favorite)
 
 
-def show_running_instance(name: str) -> bool:
-    """Chiede alla copia già aperta di mostrarsi. False se non ce n'è una."""
+PALETTE = "--palette"  # per una scorciatoia assegnata nelle impostazioni del sistema
+
+
+def show_running_instance(name: str, palette: bool = False) -> bool:
+    """Chiede alla copia già aperta di mostrarsi, o di aprire la palette. False se non c'è."""
     socket = QLocalSocket()
     socket.connectToServer(name)
     if not socket.waitForConnected(500):
         return False
+    socket.write(b"palette" if palette else b"show")
+    socket.waitForBytesWritten(500)
     socket.disconnectFromServer()
     return True
 
@@ -2053,8 +2051,12 @@ def main() -> int:
     app = create_app()
     # Nome legato alla cartella dei dati: due copie sugli stessi dati non devono convivere.
     name = "devhub-" + hashlib.sha256(str(DATA_DIR).lower().encode()).hexdigest()[:16]
-    if show_running_instance(name):
+    if show_running_instance(name, PALETTE in sys.argv):
         return 0
+    if not WINDOWS:
+        QLocalServer.removeServer(name)  # rimasto da una chiusura improvvisa
+        # La prima lettura può durare: meglio adesso che al primo avvio di un progetto.
+        threading.Thread(target=login_path, daemon=True).start()
     server = QLocalServer()
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
     server.listen(name)
@@ -2065,11 +2067,15 @@ def main() -> int:
     window = Window(catalog, Node(DATA_DIR / "network.json"))
 
     def greet() -> None:
-        server.nextPendingConnection().deleteLater()
-        window.present()
+        connection = server.nextPendingConnection()
+        if not connection.bytesAvailable():
+            connection.waitForReadyRead(300)
+        wanted = bytes(connection.readAll().data())
+        connection.deleteLater()
+        window.toggle_palette() if wanted == b"palette" else window.present()
 
     server.newConnection.connect(greet)
-    if paths.FROZEN:
+    if paths.FROZEN and WINDOWS:
         # Il programma di installazione lo cerca: prima di aggiornare chiede di chiudere DEV HUB.
         import ctypes
         ctypes.windll.kernel32.CreateMutexW(None, False, "DevHubInstalled")
@@ -2081,12 +2087,24 @@ def main() -> int:
     app.setQuitOnLastWindowClosed(window.tray is None)
     if autostart.BACKGROUND not in sys.argv or window.tray is None:
         window.show()
+    if PALETTE in sys.argv:
+        QTimer.singleShot(0, window.toggle_palette)
+    if MACOS:
+        # Clic sull'icona nel Dock con la finestra chiusa.
+        def reopen(state) -> None:
+            if state == Qt.ApplicationState.ApplicationActive and not any(
+                    w.isVisible() for w in QApplication.topLevelWidgets()):
+                window.present()
+        QTimer.singleShot(3000, lambda: app.applicationStateChanged.connect(reopen))
     if window.preferences.scan_on_start:
         window.rescan()
     if window.isVisible():
         QTimer.singleShot(300, window.offer_links)  # dopo che la finestra è comparsa
     code = app.exec()
     diagnostics.notify = lambda: None
+    if not window.quitting:  # Cmd+Q o uscita dalla sessione: non si passa da Esci
+        window.supervisor.stop_all()
+        window.node.stop()
     catalog.close()
     if window.restart:
         server.close()  # la nuova copia non deve trovare questa ancora in ascolto

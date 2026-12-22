@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QObject, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QGuiApplication
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QPlainTextEdit, QVBoxLayout
 
 from devhub import diagnostics, theme
 from devhub.i18n import tr
+from devhub.system import open_url
 from devhub.widgets import button, plain_label
 
 ISSUES = "https://github.com/Mats324/dev-hub/issues/new"  # nessun dato nell'indirizzo
@@ -36,7 +37,7 @@ class ReportDialog(QDialog):
         box.addWidget(self.state)
         row = QHBoxLayout()
         row.addWidget(button(tr("Apri una segnalazione"),
-                             lambda: QDesktopServices.openUrl(QUrl(ISSUES)), "link"))
+                             lambda: open_url(ISSUES), "link"))
         row.addStretch(1)
         row.addWidget(button(tr("Chiudi"), self.reject))
         self.copy = button(tr("Copia"), self.copy_text, name="primary")

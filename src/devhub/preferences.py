@@ -10,12 +10,14 @@ from devhub.actions import Action, shortcuts
 from devhub.custom import Custom, load_customs
 from devhub.i18n import LANGUAGES
 from devhub.i18n import tr
+from devhub.system import WINDOWS
 
-THEMES = {"system": tr("Come Windows"), "dark": tr("Scuro"), "light": tr("Chiaro"),
+AS_SYSTEM = tr("Come Windows") if WINDOWS else tr("Come il sistema")
+THEMES = {"system": AS_SYSTEM, "dark": tr("Scuro"), "light": tr("Chiaro"),
           "contrast": tr("Contrasto elevato")}
 ACCENTS = {"violet": tr("Viola"), "blue": tr("Blu"), "teal": tr("Acqua"), "pink": tr("Rosa"), "gray": tr("Grafite")}
 DENSITIES = {"comfortable": tr("Comoda"), "compact": tr("Compatta")}
-TEXT_SIZES = {0: tr("Come Windows"), 100: "100%", 115: "115%", 130: "130%", 150: "150%",
+TEXT_SIZES = {0: AS_SYSTEM, 100: "100%", 115: "115%", 130: "130%", 150: "150%",
               175: "175%", 200: "200%"}
 SIDEBAR_SIDES = {"left": tr("A sinistra"), "right": tr("A destra")}
 DETAIL_SIDES = {"right": tr("A destra"), "left": tr("A sinistra"), "bottom": tr("Sotto la lista")}

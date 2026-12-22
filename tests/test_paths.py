@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from conftest import windows_only
+
 from devhub import autostart, links, paths
 
 
@@ -22,6 +24,7 @@ def installed(monkeypatch, tmp_path):
     return folder
 
 
+@windows_only
 def test_source_copy_uses_its_own_folder(monkeypatch):
     monkeypatch.delenv("DEVHUB_DATA", raising=False)
     assert paths.data_dir() == Path(__file__).resolve().parents[1] / "data"
@@ -30,6 +33,7 @@ def test_source_copy_uses_its_own_folder(monkeypatch):
     assert paths.clean_environment(env) == env
 
 
+@windows_only
 def test_installed_copy_keeps_data_out_of_the_program(installed, tmp_path):
     data = paths.data_dir()
     assert data == tmp_path / "Local" / "DEV HUB Data"
@@ -38,6 +42,7 @@ def test_installed_copy_keeps_data_out_of_the_program(installed, tmp_path):
     assert autostart.command() == f'"{installed / "DevHub.exe"}" --background'
 
 
+@windows_only
 def test_started_programs_do_not_inherit_our_libraries(installed):
     inside = str(installed / "_internal")
     env = paths.clean_environment({

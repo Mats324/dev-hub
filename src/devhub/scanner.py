@@ -5,11 +5,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from html import unescape
 from urllib.parse import unquote
+
+from devhub.system import WINDOWS, birth_time
 
 PROJECT_SCORE = 50
 CANDIDATE_SCORE = 25
@@ -88,7 +91,7 @@ class Project:
     command: str = ""
     evidence: list[str] = field(default_factory=list)
     image: str = ""  # immagine trovata nel progetto
-    file_key: str = ""  # identità NTFS: resta uguale se la cartella viene spostata
+    file_key: str = ""  # identità nel disco: resta uguale se la cartella viene spostata
     created: float = 0  # secondi Unix
     modified: float = 0  # file più recente, sottocartelle comprese
 
@@ -113,7 +116,7 @@ def scan(root: Path, max_depth: int = 8, skip: tuple[str, ...] = ()) -> ScanResu
     nested = [p for p in found if p.path != str(root)]
     result.projects = nested or found
     for project in result.projects:
-        inside = project.path.rstrip("\\") + "\\"
+        inside = project.path.rstrip(os.sep) + os.sep
         project.modified = max(
             project.modified, *(when for folder, when in result.newest.items()
              if folder == project.path or folder.startswith(inside)), 0)
@@ -242,8 +245,8 @@ def _pages(folder: Path, items: list[os.DirEntry], dirs: list[str]) -> list[Proj
         result.append(Project(
             path=str(path), name=path.stem, score=PROJECT_SCORE, confirmed=True,
             languages=["Web"], description=page_description(path, head),
-            command=f'".\\{page.name}"', evidence=["pagina HTML (+50)"],
-            file_key=file_key(path), created=getattr(info, "st_birthtime", info.st_ctime),
+            command=_here(page.name), evidence=["pagina HTML (+50)"],
+            file_key=file_key(path), created=birth_time(path) or info.st_mtime,
             modified=info.st_mtime,
         ))
     return result
@@ -292,7 +295,9 @@ def _created(folder: Path, times: list[float]) -> float:
     Se almeno uno è più recente, quelli vecchi sono stati scaricati o aggiunti dopo.
     """
     try:
-        born = folder.stat().st_birthtime
+        born = birth_time(folder)
+        if not born:  # disco che non la conserva
+            return min([*times, folder.stat().st_mtime])
     except OSError:
         return 0
     return min(times) if times and max(times) < born else born
@@ -313,7 +318,12 @@ def file_key(folder: Path) -> str:
         info = os.stat(folder)
     except OSError:
         return ""
-    return f"{info.st_dev}:{info.st_ino}" if info.st_ino else ""
+    if not info.st_ino:
+        return ""
+    key = f"{info.st_dev}:{info.st_ino}"
+    # Windows non riusa il numero di una cartella eliminata; altrove capita, e la data distingue.
+    born = 0 if WINDOWS else birth_time(folder)
+    return f"{key}:{born:.6f}" if born else key
 
 
 def _name(folder: Path) -> str:
@@ -438,6 +448,11 @@ def _first_paragraph(text: str) -> str:
     return ""
 
 
+def _here(name: str) -> str:
+    """File della cartella del progetto, scritto come nel terminale del sistema."""
+    return f'".\\{name}"' if WINDOWS else shlex.quote(f"./{name}")
+
+
 def _command(folder: Path, files: dict[str, str], pyproject: dict, package: dict) -> str:
     """Solo suggerimento: parte soltanto dopo l'approvazione dell'utente."""
     scripts = _table(package, "scripts")
@@ -450,13 +465,14 @@ def _command(folder: Path, files: dict[str, str], pyproject: dict, package: dict
         if script in scripts:
             return f"{manager} run {script}"
 
-    python = "python"
+    python = "python" if WINDOWS else "python3"
     if "uv.lock" in files:
         python = "uv run python"
     else:
         for env in (".venv", "venv"):
-            if (folder / env / "Scripts" / "python.exe").is_file():
-                python = rf".\{env}\Scripts\python.exe"
+            inside = r"Scripts\python.exe" if WINDOWS else "bin/python"
+            if (folder / env / inside).is_file():
+                python = rf".\{env}\{inside}" if WINDOWS else f"./{env}/{inside}"
                 break
     entry_points = _table(_table(pyproject, "project"), "scripts")
     if entry_points and "uv.lock" in files:
@@ -472,11 +488,12 @@ def _command(folder: Path, files: dict[str, str], pyproject: dict, package: dict
         return "flutter run"
     # Accanto ai sorgenti un .exe è quasi sempre uno strumento di supporto, non il programma.
     has_sources = any(Path(n).suffix in SOURCE_SUFFIXES for n in files)
-    for suffix in (".bat", ".cmd", ".ps1") if has_sources else (".exe",):
+    suffixes = (".sh",) if not WINDOWS else (".bat", ".cmd", ".ps1") if has_sources else (".exe",)
+    for suffix in suffixes:
         matches = sorted(
             real for low, real in files.items()
             if low.endswith(suffix) and low not in BUILD_WRAPPERS
         )
         if len(matches) == 1:
-            return f'".\\{matches[0]}"'
+            return _here(matches[0])
     return files.get("index.html", "")

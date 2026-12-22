@@ -86,6 +86,7 @@ def clean(text: str) -> str:
         elif not line.startswith("    "):  # rientrate: righe del nostro codice
             line = re.sub(r"'[^']*'|\"[^\"]*\"", "'...'", line)
             line = re.sub(r"(?:\b[A-Za-z]:[\\/]|\\\\).*", "<path>", line)
+            line = re.sub(r"(?<![\w/:.<])/(?=[^\s/]).*", "<path>", line)
             line = re.sub(r"https?://\S+", "<address>", line)
             line = re.sub(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", "<ip>", line)
             line = re.sub(r"\b[\w.-]+\.ts\.net\b", "<host>", line)
@@ -123,8 +124,17 @@ def report(extra: str = "") -> str:
 def startup_error(error: Exception) -> None:
     """DEV HUB non è partito e potrebbe non esserci nemmeno Qt: si usa la finestra di Windows."""
     record(error)
-    import ctypes
-    place = str(log_file() or paths.data_dir())
-    ctypes.windll.user32.MessageBoxW(None, tr(
-        "DEV HUB non è partito.\n\n{0}\n\nI dettagli sono nel registro:\n{1}",
-        str(error) or type(error).__name__, place), "DEV HUB", 0x10)
+    text = tr("DEV HUB non è partito.\n\n{0}\n\nI dettagli sono nel registro:\n{1}",
+              str(error) or type(error).__name__, str(log_file() or paths.data_dir()))
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, text, "DEV HUB", 0x10)
+        return
+    print(text, file=sys.stderr)
+    try:
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        app = QApplication.instance() or QApplication(sys.argv[:1])
+        QMessageBox.critical(None, "DEV HUB", text)
+        del app
+    except Exception as exc:  # manca proprio Qt: resta il messaggio nel terminale
+        record(exc)

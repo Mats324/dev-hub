@@ -1,6 +1,10 @@
 from dataclasses import replace
 
+import sys
+from pathlib import Path
+
 import pytest
+from PySide6 import QtGui
 from PySide6.QtCore import QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -35,9 +39,10 @@ def window(tmp_path):
 
 @pytest.fixture
 def script(tmp_path):
-    path = tmp_path / "con spazi" / "prova.bat"
+    path = tmp_path / "con spazi" / ("prova.bat" if sys.platform == "win32" else "prova.sh")
     path.parent.mkdir()
-    path.write_text("@echo off\necho %1> esito.txt\n")
+    path.write_text("@echo off\necho %1> esito.txt\n" if sys.platform == "win32"
+                    else "echo $1 > esito.txt\n")
     return path
 
 
@@ -52,8 +57,11 @@ def test_opening_a_file_never_runs_code(tmp_path):
     (tmp_path / "note.txt").write_text("x")
     assert existing_path(f'"{tmp_path / "note.txt"}"') == str(tmp_path / "note.txt")
     assert existing_path(str(tmp_path)) == str(tmp_path)
-    for name in ("a.exe", "a.bat", "a.lnk", "a.py", "a.vbs", "a.ps1"):
+    names = ("a.exe", "a.bat", "a.lnk", "a.py", "a.vbs", "a.ps1") if sys.platform == "win32" else (
+        "a.sh", "a.desktop", "a.command", "eseguibile", "A.app")
+    for name in names:
         (tmp_path / name).write_text("x")
+        (tmp_path / name).chmod(0o755 if name == "eseguibile" else 0o644)
         with pytest.raises(LaunchError, match="eseguire codice"):
             existing_path(str(tmp_path / name))
     for missing in ("note.txt", str(tmp_path / "manca.txt")):
@@ -62,7 +70,7 @@ def test_opening_a_file_never_runs_code(tmp_path):
 
 
 def test_changing_the_script_changes_the_approval(script):
-    custom = Custom("my_1", "Prova", PROGRAM, f'"{script}" ciao', cwd="C:\\")
+    custom = Custom("my_1", "Prova", PROGRAM, f'"{script}" ciao', cwd=str(Path.home()))
     first = prepare_program(custom)
     assert "esito.txt" in first.definition  # anche fuori dalla cartella di lavoro
     script.write_text("@echo off\nrem altro\n")
@@ -91,7 +99,7 @@ def test_palette_opens_a_site(window, monkeypatch):
     from devhub import ui
 
     opened = []
-    monkeypatch.setattr(ui.QDesktopServices, "openUrl",
+    monkeypatch.setattr(QtGui.QDesktopServices, "openUrl",
                         lambda url: opened.append(url.toString()) or True)
     window.change_preferences(**vars(Preferences().with_custom(SITE)))
     command = window.commands("")[0]

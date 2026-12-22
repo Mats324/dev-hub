@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
@@ -23,6 +25,8 @@ from devhub.preferences import (
     ACCENTS, ACTIONS, DENSITIES, DETAIL_SIDES, NAV, RANGES, REQUIRED, SECTIONS, SIDEBAR_SIDES,
     TEXT_SIZES, THEMES, Parts, Preferences, folder_names,
 )
+from devhub.paths import start_command
+from devhub.system import WINDOWS
 from devhub.widgets import DATA, button, plain_label
 
 
@@ -234,8 +238,9 @@ class CustomDialog(QDialog):
     def show_kind(self) -> None:
         kind = self.kind.currentData()
         label, example = {
-            WEB: (tr("Indirizzo"), "https://github.com"), FILE: (tr("Percorso"), tr(r"C:\Documenti\note.txt")),
-            PROGRAM: (tr("Comando"), tr(r'"C:\Script\backup.bat" argomento')),
+            WEB: (tr("Indirizzo"), "https://github.com"), FILE: (tr("Percorso"), tr(r"C:\Documenti\note.txt") if WINDOWS else "/home/note.txt"),
+            PROGRAM: (tr("Comando"), tr(r'"C:\Script\backup.bat" argomento') if WINDOWS
+                      else "~/bin/backup.sh"),
         }[kind]
         self.target_label.setText(label)
         self.target.setPlaceholderText(tr("Esempio: {0}", example))
@@ -252,12 +257,13 @@ class CustomDialog(QDialog):
     def pick_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, tr("Scegli il file"))
         if path:
-            path = path.replace("/", "\\")
-            self.target.setText(f'"{path}"' if self.kind.currentData() == PROGRAM else path)
+            path = str(Path(path))
+            quoted = f'"{path}"' if WINDOWS else shlex.quote(path)
+            self.target.setText(quoted if self.kind.currentData() == PROGRAM else path)
 
     def pick_folder(self) -> None:
         if path := QFileDialog.getExistingDirectory(self, tr("Scegli la cartella")):
-            self.target.setText(path.replace("/", "\\"))
+            self.target.setText(str(Path(path)))
 
     def save(self) -> None:
         kind = self.kind.currentData()
@@ -417,9 +423,20 @@ class CustomizeDialog(QDialog):
         grid.addLayout(side, 0, 1)
         self.global_field = KeyField(tr("Palette da ogni programma"))
         side.addWidget(plain_label("", tr("Palette da ogni programma")))
-        side.addWidget(self.global_field)
-        side.addLayout(self._key_buttons(self.global_field, tr("palette da ogni programma"),
-                                         self.set_global_key, lambda: Preferences().global_key))
+        if hotkey.SUPPORTED:
+            side.addWidget(self.global_field)
+            side.addLayout(self._key_buttons(self.global_field, tr("palette da ogni programma"),
+                                             self.set_global_key, lambda: Preferences().global_key))
+        else:
+            program, arguments, _ = start_command()
+            self.global_field.hide()
+            side.addWidget(plain_label("status", tr(
+                "Nelle impostazioni della tastiera del sistema assegna una scorciatoia a questo "
+                "comando:")))
+            line = QLineEdit(shlex.join([program, *arguments, "--palette"]), readOnly=True)
+            line.setAccessibleName(tr("Comando che apre la palette"))
+            line.setCursorPosition(0)
+            side.addWidget(line)
         side.addSpacing(12)
         self.key_title = plain_label()
         self.key_field = KeyField(tr("Scorciatoia del comando selezionato"))
@@ -473,7 +490,8 @@ class CustomizeDialog(QDialog):
             "salvato qualcosa restano nel catalogo.")), grid.rowCount(), 1)
         self._check(grid, tr("Riscansiona all'avvio di DEV HUB"), "scan_on_start")
         # Non è una preferenza: lo stato vero sta in Windows e cambia solo con Salva.
-        self.autostart = QCheckBox(tr("Avvia DEV HUB con Windows"))
+        self.autostart = QCheckBox(tr("Avvia DEV HUB con Windows") if WINDOWS
+                                   else tr("Avvia DEV HUB all'accesso"))
         self.autostart.setChecked(autostart.enabled())
         grid.addWidget(self.autostart, grid.rowCount(), 1)
         grid.addWidget(plain_label(
@@ -485,14 +503,18 @@ class CustomizeDialog(QDialog):
             "Non scarica e non installa nulla.")), grid.rowCount(), 1)
         # Come l'avvio: lo stato vero sono i file .lnk, cambiati solo con Salva.
         self.links = {}
-        for place, text in (("desktop", tr("Collegamento sul desktop")),
-                            ("start", tr("Collegamento nel menu Start"))):
+        names = {"desktop": tr("Collegamento sul desktop"),
+                 "start": tr("Collegamento nel menu Start") if WINDOWS
+                 else tr("Voce nel menu delle applicazioni")}
+        for place in links.PLACES:
+            text = names[place]
             self.links[place] = QCheckBox(text)
             self.links[place].setChecked(links.exists(place))
             grid.addWidget(self.links[place], grid.rowCount(), 1)
-        grid.addWidget(plain_label(
-            "status", tr("Aprono questa copia di DEV HUB. Dal menu Start puoi anche aggiungerlo "
-            "alla barra delle applicazioni.")), grid.rowCount(), 1)
+        if WINDOWS:
+            grid.addWidget(plain_label(
+                "status", tr("Aprono questa copia di DEV HUB. Dal menu Start puoi anche aggiungerlo "
+                "alla barra delle applicazioni.")), grid.rowCount(), 1)
         if self.tools:
             row = grid.rowCount()
             grid.addWidget(QLabel(tr("I tuoi dati")), row, 0)

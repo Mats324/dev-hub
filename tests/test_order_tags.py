@@ -1,9 +1,10 @@
 import os
 import sqlite3
 import time
-import winreg
 
 import pytest
+
+from conftest import windows_only
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtTest import QTest
@@ -181,7 +182,9 @@ def test_two_lines(window):
     assert two_lines(metrics, "Esci", width) == ["Esci"] and two_lines(metrics, "", width) == []
 
 
+@windows_only
 def test_start_with_windows(monkeypatch):
+    import winreg
     monkeypatch.setattr(autostart, "KEY", r"Software\DevHubTest")
     try:
         assert not autostart.enabled()

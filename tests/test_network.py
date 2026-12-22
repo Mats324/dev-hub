@@ -1,4 +1,5 @@
 """Nodi veri su indirizzi locali diversi: solo Tailscale è sostituito."""
+import sys
 import ast
 import http.client
 import json
@@ -11,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from PySide6 import QtGui
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -24,7 +26,7 @@ from devhub.node import (
     ACTIVE, LOCAL_ONLY, MISSES, OFFLINE, ONLINE, PATH, REFUSED, STOPPED, Config, Node, NodeError,
     Peer, Service, Status, parse_service, parse_status, read_service,
 )
-from conftest import fit, dispose
+from conftest import fit, dispose, windows_only
 
 
 
@@ -366,7 +368,7 @@ def headers(window):
 
 def test_overview_follows_the_network(window, monkeypatch):
     opened = []
-    monkeypatch.setattr(ui_module.QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
+    monkeypatch.setattr(QtGui.QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
     assert window.view == "home"  # la panoramica è la schermata iniziale
     window.catalog.set_favorite(window.catalog.entries()[0].id, True)
     window.node.cycle()
@@ -631,6 +633,7 @@ def test_card_size_changes_columns_and_is_saved(window):
     assert Preferences.load(window.catalog.setting("interface")).card_size == 70
 
 
+@windows_only
 def test_application_has_its_own_identity():
     import ctypes
     from ctypes import wintypes
@@ -740,7 +743,7 @@ def row_of(window, title):
 
 def test_star_and_play_on_cards(window, monkeypatch):
     opened, launched = [], []
-    monkeypatch.setattr(ui_module.QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
+    monkeypatch.setattr(QtGui.QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
     # Senza profilo l'avvio chiede di approvarne uno: niente parte da solo.
     monkeypatch.setattr(window, "add_profile", lambda: launched.append(window.selected()))
     fit(window, 1200, 760)
@@ -804,6 +807,7 @@ def test_favorites_come_first():
     assert (chosen.starred, chosen.links_offered, chosen.card_size) == (("a",), True, 100)
 
 
+@windows_only
 def test_desktop_and_start_links(window, tmp_path, monkeypatch):
     from devhub import links
     monkeypatch.setattr(links, "folder", lambda place: tmp_path / place)
@@ -839,7 +843,7 @@ def test_icon_file_is_a_real_icon(window, tmp_path, monkeypatch):
     from PySide6.QtGui import QImage
     monkeypatch.setattr(ui_module, "DATA_DIR", tmp_path)
     file = window.icon_file()
-    assert file.suffix == ".ico" and not QImage(str(file)).isNull()
+    assert file.suffix == (".ico" if sys.platform == "win32" else ".png") and not QImage(str(file)).isNull()
 
 
 def test_overview_lists_favorites_recent_and_review(window):

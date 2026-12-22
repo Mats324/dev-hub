@@ -1,6 +1,6 @@
 [project]
 name = "devhub"
-version = "0.4.0"
+version = "0.5.0"
 description = "Local catalog, search and launcher for your development projects, with Tailscale service sharing"
 readme = "README.md"
 license = "MIT"
@@ -9,7 +9,11 @@ requires-python = ">=3.12"
 keywords = ["projects", "launcher", "tailscale", "homelab", "docker"]
 classifiers = [
     "Environment :: Win32 (MS Windows)",
+    "Environment :: X11 Applications :: Qt",
+    "Environment :: MacOS X",
     "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
     "Programming Language :: Python :: 3",
     "Topic :: Software Development",
 ]

@@ -6,7 +6,6 @@ di tema vale subito per le parti disegnate a mano.
 
 from __future__ import annotations
 
-import winreg
 from functools import lru_cache
 
 from PySide6.QtCore import QByteArray, Qt
@@ -15,6 +14,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication
 
 from devhub.preferences import Preferences
+from devhub.system import WINDOWS
 
 PALETTES = {
     "dark": {
@@ -100,6 +100,9 @@ def colors(name: str, accent: str) -> dict[str, str]:
     }
 
 
+# Altrove il carattere dell'interfaccia è quello del sistema, già scelto da Qt.
+FONT = 'font-family: "Segoe UI Variable Text", "Segoe UI";' if WINDOWS else ""
+MONO = '"Cascadia Mono", Consolas' if WINDOWS else 'Menlo, "DejaVu Sans Mono", "Liberation Mono", monospace'
 NAME = "dark"
 SCALE = 1.0
 COMPACT = False
@@ -117,6 +120,9 @@ def pad(value: int) -> int:
 
 
 def windows_text_size() -> int:
+    if not WINDOWS:
+        return 100  # altrove Qt segue già la scala del sistema
+    import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Accessibility") as key:
             return max(100, min(int(winreg.QueryValueEx(key, "TextScaleFactor")[0]), 200))
@@ -158,7 +164,7 @@ def apply(app: QApplication, chosen: Preferences) -> None:
 
 def stylesheet() -> str:
     return f"""
-* {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: {px(14)}px; color: {TEXT}; }}
+* {{ {FONT} font-size: {px(14)}px; color: {TEXT}; }}
 QMainWindow, QDialog, QMessageBox, QWidget#page {{ background: {BACKGROUND}; }}
 QWidget#sidebar {{ background: {SIDEBAR}; }}
 QSplitter::handle {{ background: transparent; }}
@@ -172,7 +178,7 @@ QLabel#title {{ font-size: {px(22)}px; font-weight: 600; }}
 QLabel#muted, QLabel#status, QLabel#field {{ color: {TEXT_SECONDARY}; }}
 QLabel#status, QLabel#field {{ font-size: {px(12)}px; }}
 QLabel#command {{ background: {BACKGROUND}; border-radius: 6px; padding: 10px;
-                  font-family: "Cascadia Mono", Consolas; font-size: {px(13)}px; }}
+                  font-family: {MONO}; font-size: {px(13)}px; }}
 QLineEdit, QPlainTextEdit {{ background: {SURFACE}; border: 1px solid {FIELD_BORDER};
     border-radius: 8px; padding: {pad(9)}px 11px; selection-background-color: {ACCENT};
     selection-color: {ON_ACCENT}; placeholder-text-color: {TEXT_SECONDARY}; }}
@@ -184,7 +190,7 @@ QListWidget {{ background: transparent; border: 1px solid transparent; outline: 
 QFrame#detail {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px; }}
 QFrame#notice {{ background: {SURFACE_HIGH}; border-radius: 8px; }}
 QPlainTextEdit#log {{ background: {BACKGROUND}; border-color: {BORDER};
-    font-family: "Cascadia Mono", Consolas; font-size: {px(13)}px; }}
+    font-family: {MONO}; font-size: {px(13)}px; }}
 QComboBox {{ background: {SURFACE_HIGH}; border: 1px solid {FIELD_BORDER};
     border-radius: 7px; padding: {pad(7)}px 10px; }}
 QComboBox:focus {{ border: 2px solid {ACCENT}; padding: {pad(7) - 1}px 9px; }}

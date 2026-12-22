@@ -2,114 +2,25 @@
 
 from __future__ import annotations
 
-import ctypes
-import os
 import re
-import subprocess
 import threading
+import time
 from collections import deque
-from ctypes import wintypes
 from datetime import datetime
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from devhub.i18n import tr
 from devhub.launcher import TERMINAL, Launch, LaunchError, child_environment
+from devhub.system import WINDOWS, open_path, run_in_terminal
+
+if WINDOWS:
+    from devhub.job_windows import spawn
+else:
+    from devhub.job_posix import spawn
 
 MAX_LINES = 5000
-CREATE_SUSPENDED = 0x4
-KILL_ON_JOB_CLOSE = 0x2000
 ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
-
-
-class _BasicLimits(ctypes.Structure):
-    _fields_ = [
-        ("PerProcessUserTimeLimit", wintypes.LARGE_INTEGER),
-        ("PerJobUserTimeLimit", wintypes.LARGE_INTEGER),
-        ("LimitFlags", wintypes.DWORD),
-        ("MinimumWorkingSetSize", ctypes.c_size_t),
-        ("MaximumWorkingSetSize", ctypes.c_size_t),
-        ("ActiveProcessLimit", wintypes.DWORD),
-        ("Affinity", ctypes.c_size_t),
-        ("PriorityClass", wintypes.DWORD),
-        ("SchedulingClass", wintypes.DWORD),
-    ]
-
-
-class _ExtendedLimits(ctypes.Structure):
-    _fields_ = [
-        ("Basic", _BasicLimits),
-        ("IoInfo", ctypes.c_ulonglong * 6),
-        ("ProcessMemoryLimit", ctypes.c_size_t),
-        ("JobMemoryLimit", ctypes.c_size_t),
-        ("PeakProcessMemoryUsed", ctypes.c_size_t),
-        ("PeakJobMemoryUsed", ctypes.c_size_t),
-    ]
-
-
-class _Accounting(ctypes.Structure):
-    _fields_ = [
-        ("TotalUserTime", wintypes.LARGE_INTEGER),
-        ("TotalKernelTime", wintypes.LARGE_INTEGER),
-        ("ThisPeriodTotalUserTime", wintypes.LARGE_INTEGER),
-        ("ThisPeriodTotalKernelTime", wintypes.LARGE_INTEGER),
-        ("TotalPageFaultCount", wintypes.DWORD),
-        ("TotalProcesses", wintypes.DWORD),
-        ("ActiveProcesses", wintypes.DWORD),
-        ("TotalTerminatedProcesses", wintypes.DWORD),
-    ]
-
-
-_kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-_kernel.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-_kernel.CreateJobObjectW.restype = wintypes.HANDLE
-_kernel.SetInformationJobObject.argtypes = [
-    wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-_kernel.QueryInformationJobObject.argtypes = [
-    wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p]
-_kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-_kernel.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
-_kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-_resume = ctypes.WinDLL("ntdll").NtResumeProcess
-_resume.argtypes = [wintypes.HANDLE]
-_resume.restype = ctypes.c_long
-
-
-class Job:
-    """Windows Job Object: contiene il processo e tutti i suoi discendenti."""
-
-    def __init__(self):
-        self.handle = _kernel.CreateJobObjectW(None, None)
-        if not self.handle:
-            raise ctypes.WinError(ctypes.get_last_error())
-        limits = _ExtendedLimits()
-        limits.Basic.LimitFlags = KILL_ON_JOB_CLOSE  # nessun orfano se DEV HUB si interrompe
-        if not _kernel.SetInformationJobObject(
-            self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)
-        ):
-            error = ctypes.get_last_error()
-            self.close()
-            raise ctypes.WinError(error)
-
-    def assign(self, process: subprocess.Popen) -> None:
-        if not _kernel.AssignProcessToJobObject(self.handle, int(process._handle)):
-            raise ctypes.WinError(ctypes.get_last_error())
-
-    def active(self) -> int:
-        info = _Accounting()
-        if not _kernel.QueryInformationJobObject(
-            self.handle, 1, ctypes.byref(info), ctypes.sizeof(info), None
-        ):
-            raise ctypes.WinError(ctypes.get_last_error())
-        return info.ActiveProcesses
-
-    def terminate(self) -> None:
-        _kernel.TerminateJobObject(self.handle, 1)
-
-    def close(self) -> None:
-        if self.handle:
-            _kernel.CloseHandle(self.handle)
-            self.handle = None
 
 
 class Run:
@@ -126,27 +37,7 @@ class Run:
         self._lock = threading.Lock()
         env = child_environment()
         env.update(PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", NO_COLOR="1")
-        self.job = Job()
-        try:
-            # Sospeso finché non è nel Job: così nessun figlio può sfuggire allo Stop.
-            self.process = subprocess.Popen(
-                launch.command_line, cwd=launch.cwd, env=env, stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                creationflags=subprocess.CREATE_NO_WINDOW | CREATE_SUSPENDED,
-            )
-        except OSError:
-            self.job.close()
-            raise
-        try:
-            self.job.assign(self.process)
-            if _resume(int(self.process._handle)) < 0:
-                raise OSError(tr("Windows non ha avviato il processo"))
-        except OSError:
-            self.process.kill()
-            self.process.wait()
-            self.process.stdout.close()
-            self.job.close()
-            raise
+        self.process, self.job = spawn(launch.arguments, launch.cwd, env)
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
 
@@ -174,7 +65,8 @@ class Run:
     def poll(self) -> bool:
         """True quando sono finiti il processo e tutti i discendenti."""
         code = self.process.poll()
-        if code is None or self.job.active():
+        remaining = self.job.active()  # sempre: fuori da Windows forza anche la chiusura
+        if code is None or remaining:
             return False
         self._reader.join(timeout=0.2)
         self.exit_code = code
@@ -199,7 +91,8 @@ def _decode(line: bytes) -> str:
     try:
         return line.decode("utf-8")
     except UnicodeDecodeError:
-        return line.decode("oem", errors="replace")  # strumenti console tradizionali
+        # Gli strumenti console tradizionali di Windows usano ancora questa codifica.
+        return line.decode("oem" if WINDOWS else "utf-8", errors="replace")
 
 
 class Supervisor(QObject):
@@ -215,13 +108,10 @@ class Supervisor(QObject):
 
     def start(self, project_id: int, profile_id: int, launch: Launch) -> None:
         if launch.document:
-            os.startfile(launch.document)
+            open_path(launch.document)
             return
         if launch.mode == TERMINAL:
-            subprocess.Popen(
-                launch.command_line, cwd=launch.cwd, env=child_environment(),
-                creationflags=subprocess.CREATE_NEW_CONSOLE,
-            )
+            run_in_terminal(launch)
             return
         current = self.runs.get(profile_id)
         if current and current.running:
@@ -242,8 +132,14 @@ class Supervisor(QObject):
         self.runs = {key: run for key, run in self.runs.items() if run.running}
 
     def stop_all(self) -> None:
+        """Prima di uscire. Windows chiude tutto da solo; altrove si aspetta che finiscano."""
         for run in self.active():
             run.stop()
+        end = time.monotonic() + 5
+        while not WINDOWS and self.active() and time.monotonic() < end:
+            for run in self.active():
+                run.poll()
+            time.sleep(0.02)
 
     def _tick(self) -> None:
         for profile_id, run in list(self.runs.items()):

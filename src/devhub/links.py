@@ -1,51 +1,33 @@
-"""Collegamenti avviabili di DEV HUB sul desktop e nel menu Start, solo per l'utente corrente.
+"""Collegamenti avviabili di DEV HUB, solo per l'utente corrente.
 
-Il file .lnk porta lo stesso AppUserModelID della finestra: così Windows riconosce DEV HUB
-anche quando lo si aggiunge alla barra delle applicazioni dal menu Start.
+Windows: file .lnk sul desktop e nel menu Start. Linux: file .desktop negli stessi due posti.
+macOS: nessuno, l'app si trascina in Applicazioni.
 """
 
 from __future__ import annotations
 
-import ctypes
 import os
-from ctypes import POINTER, WINFUNCTYPE, byref, c_int, c_ulong, c_ushort, c_void_p, c_wchar_p
+import re
 from pathlib import Path
 
 from devhub.i18n import tr
 from devhub.paths import start_command
+from devhub.system import MACOS, WINDOWS
 
 NAME = "DEV HUB"
 APP_ID = "DevHub.DevHub"
-PLACES = {"desktop": tr("Desktop"), "start": tr("Menu Start")}
-
-_GUID = ctypes.c_byte * 16
-
-
-def _guid(text: str) -> _GUID:
-    import uuid
-    return _GUID.from_buffer_copy(uuid.UUID(text).bytes_le)
-
-
-CLSID_SHELL_LINK = "00021401-0000-0000-C000-000000000046"
-IID_SHELL_LINK = "000214F9-0000-0000-C000-000000000046"
-IID_PERSIST_FILE = "0000010b-0000-0000-C000-000000000046"
-IID_PROPERTY_STORE = "886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"
-APP_ID_KEY = ("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3", 5)  # PKEY_AppUserModel_ID
-VT_LPWSTR = 31
-
-
-class _PropertyKey(ctypes.Structure):
-    _fields_ = [("fmtid", _GUID), ("pid", c_ulong)]
-
-
-class _PropVariant(ctypes.Structure):
-    _fields_ = [("vt", c_ushort), ("r1", c_ushort), ("r2", c_ushort), ("r3", c_ushort),
-                ("value", c_void_p), ("extra", c_void_p)]
+PLACES = {} if MACOS else {
+    "desktop": tr("Desktop"), "start": tr("Menu Start") if WINDOWS else tr("Menu delle applicazioni")}
 
 
 def folder(place: str) -> Path:
-    """Desktop vero (anche se spostato in OneDrive) e programmi del menu Start dell'utente."""
+    """Desktop vero (anche se spostato in OneDrive) e programmi del menu dell'utente."""
+    if not WINDOWS:
+        if place == "desktop":
+            return _linux_desktop()
+        return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share", "applications")
     if place == "desktop":
+        import ctypes
         buffer = ctypes.create_unicode_buffer(260)
         # CSIDL_DESKTOPDIRECTORY: rispetta lo spostamento della cartella Desktop
         if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buffer) == 0:
@@ -54,12 +36,22 @@ def folder(place: str) -> Path:
     return Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
 
 
+def _linux_desktop() -> Path:
+    """La cartella ha un nome diverso in ogni lingua: sta scritto in user-dirs.dirs."""
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config", "user-dirs.dirs")
+    try:
+        found = re.search(r'^XDG_DESKTOP_DIR="([^"]+)"', config.read_text(encoding="utf-8"), re.M)
+    except (OSError, ValueError):
+        found = None
+    return Path(found[1].replace("$HOME", str(Path.home()))) if found else Path.home() / "Desktop"
+
+
 def path(place: str) -> Path:
-    return folder(place) / f"{NAME}.lnk"
+    return folder(place) / (f"{NAME}.lnk" if WINDOWS else "devhub.desktop")
 
 
 def exists(place: str) -> bool:
-    return path(place).is_file()
+    return place in PLACES and path(place).is_file()
 
 
 def target() -> tuple[str, str, str]:
@@ -68,89 +60,40 @@ def target() -> tuple[str, str, str]:
     return program, " ".join(arguments), folder
 
 
-def _call(pointer: c_void_p, index: int, *args, types=()):
-    table = ctypes.cast(pointer, POINTER(POINTER(c_void_p))).contents
-    function = WINFUNCTYPE(ctypes.HRESULT, c_void_p, *types)(table[index])
-    return function(pointer, *args)
+def desktop_entry(command: list[str], folder: str, icon: str = "") -> str:
+    """Testo di un file .desktop, con le regole di citazione di freedesktop.org."""
+    def text(value: str) -> str:
+        return value.replace("\\", "\\\\").replace("\n", " ")
 
+    def quoted(value: str) -> str:
+        return '"' + re.sub(r'(["`$\\])', r"\\\1", value).replace("%", "%%") + '"'
 
-def _query(pointer: c_void_p, iid: str) -> c_void_p:
-    result = c_void_p()
-    _call(pointer, 0, byref(_guid(iid)), byref(result), types=(c_void_p, c_void_p))
-    return result
-
-
-def _release(*pointers: c_void_p) -> None:
-    for pointer in pointers:
-        if pointer:
-            _call(pointer, 2)
-
-
-def _shell_link() -> c_void_p:
-    ole = ctypes.windll.ole32
-    ole.CoInitializeEx(None, 2)  # già attivo con Qt: il risultato non conta
-    link = c_void_p()
-    ole.CoCreateInstance(byref(_guid(CLSID_SHELL_LINK)), None, 1,
-                         byref(_guid(IID_SHELL_LINK)), byref(link))
-    if not link:
-        raise OSError(tr("Windows non permette di creare il collegamento."))
-    return link
+    lines = ["[Desktop Entry]", "Type=Application", f"Name={NAME}",
+             f"Comment={text(tr('Catalogo e avvio dei progetti'))}",
+             f"Exec={text(' '.join(map(quoted, command)))}", f"Path={text(folder)}",
+             "Terminal=false", "Categories=Development;", "StartupWMClass=devhub"]
+    if icon:
+        lines.append(f"Icon={text(icon)}")
+    return "\n".join(lines) + "\n"
 
 
 def create(place: str, icon: Path) -> Path:
-    """Crea o aggiorna il collegamento. Solleva OSError se Windows rifiuta."""
-    program, arguments, workdir = target()
+    """Crea o aggiorna il collegamento. Solleva OSError se il sistema rifiuta."""
     destination = path(place)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    link = _shell_link()
-    store = persist = None
-    try:
-        _call(link, 20, program, types=(c_wchar_p,))  # SetPath
-        _call(link, 11, arguments, types=(c_wchar_p,))  # SetArguments
-        _call(link, 9, workdir, types=(c_wchar_p,))  # SetWorkingDirectory
-        _call(link, 7, tr("Catalogo e avvio dei progetti"), types=(c_wchar_p,))  # SetDescription
-        _call(link, 17, str(icon), 0, types=(c_wchar_p, c_int))  # SetIconLocation
-        store = _query(link, IID_PROPERTY_STORE)
-        key = _PropertyKey(_guid(APP_ID_KEY[0]), APP_ID_KEY[1])
-        text = ctypes.create_unicode_buffer(APP_ID)
-        value = _PropVariant(VT_LPWSTR, 0, 0, 0, ctypes.cast(text, c_void_p))
-        _call(store, 6, byref(key), byref(value), types=(c_void_p, c_void_p))  # SetValue
-        _call(store, 7)  # Commit
-        persist = _query(link, IID_PERSIST_FILE)
-        result = _call(persist, 6, str(destination), 1, types=(c_wchar_p, c_int))  # Save
-    except OSError as exc:
-        raise OSError(tr("Collegamento non creato: {0}", exc.strerror or exc)) from None
-    finally:
-        _release(persist, store, link)
-    if result != 0 or not destination.is_file():
-        raise OSError(tr("Collegamento non creato in {0}.", destination.parent))
+    if WINDOWS:
+        from devhub import links_windows
+        return links_windows.create(destination, target(), icon)
+    program, arguments, folder = start_command()
+    destination.write_text(desktop_entry([program, *arguments], folder, str(icon)), encoding="utf-8")
+    destination.chmod(0o755)  # sul desktop, senza, alcuni ambienti non lo avviano
     return destination
 
 
 def read(place_or_file: str | Path) -> dict[str, str]:
-    """Programma, argomenti, cartella e identità salvati nel collegamento."""
-    file = path(place_or_file) if place_or_file in PLACES else Path(place_or_file)
-    link = _shell_link()
-    persist = store = None
-    try:
-        persist = _query(link, IID_PERSIST_FILE)
-        _call(persist, 5, str(file), 0, types=(c_wchar_p, c_ulong))  # Load
-        buffer = ctypes.create_unicode_buffer(1024)
-        _call(link, 3, buffer, 1024, None, 0, types=(c_wchar_p, c_int, c_void_p, c_ulong))
-        program = buffer.value
-        _call(link, 10, buffer, 1024, types=(c_wchar_p, c_int))  # GetArguments
-        arguments = buffer.value
-        _call(link, 8, buffer, 1024, types=(c_wchar_p, c_int))  # GetWorkingDirectory
-        workdir = buffer.value
-        store = _query(link, IID_PROPERTY_STORE)
-        key = _PropertyKey(_guid(APP_ID_KEY[0]), APP_ID_KEY[1])
-        value = _PropVariant()
-        _call(store, 5, byref(key), byref(value), types=(c_void_p, c_void_p))  # GetValue
-        app_id = ctypes.wstring_at(value.value) if value.vt == VT_LPWSTR and value.value else ""
-        ctypes.windll.ole32.PropVariantClear(byref(value))
-    finally:
-        _release(store, persist, link)
-    return {"program": program, "arguments": arguments, "workdir": workdir, "app_id": app_id}
+    """Solo Windows: programma, argomenti, cartella e identità salvati nel collegamento."""
+    from devhub import links_windows
+    return links_windows.read(path(place_or_file) if place_or_file in PLACES else Path(place_or_file))
 
 
 def remove(place: str) -> None:

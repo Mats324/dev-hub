@@ -9,6 +9,7 @@ from PySide6.QtGui import QKeySequence
 
 from devhub import hotkey
 from devhub.i18n import tr
+from devhub.system import MACOS, WINDOWS as ON_WINDOWS
 
 
 @dataclass(frozen=True)
@@ -63,7 +64,7 @@ ACTIONS = {
     "order_oldest": Action(tr("Ordina: creati per primi"), "sort", words="data vecchi"),
     "order_modified": Action(tr("Ordina: modificati di recente"), "sort", words="data aggiornati"),
     "order_name": Action(tr("Ordina: per nome"), "sort", words="alfabetico"),
-    "theme_system": Action(tr("Tema: Come Windows"), "sliders", words="colori aspetto"),
+    "theme_system": Action(tr("Tema: Come Windows") if ON_WINDOWS else tr("Tema: Come il sistema"), "sliders", words="colori aspetto"),
     "theme_dark": Action(tr("Tema: Scuro"), "sliders", words="colori aspetto"),
     "theme_light": Action(tr("Tema: Chiaro"), "sliders", words="colori aspetto"),
     "theme_contrast": Action(tr("Tema: Contrasto elevato"), "sliders", words="colori aspetto"),
@@ -76,6 +77,10 @@ NAMES = {"Return": tr("Invio"), "Enter": tr("Invio"), "Space": tr("Spazio"), "Sh
          "Del": tr("Canc"), "Ins": tr("Ins"), "Meta": tr("Windows"), "Left": tr("Sinistra"),
          "Right": tr("Destra"), "Up": "Su", "Down": tr("Giù"), "PgUp": tr("Pag su"), "PgDown": tr("Pag giù"),
          "Home": tr("Inizio"), "End": tr("Fine")}
+if MACOS:  # Qt chiama Ctrl il tasto Comando
+    NAMES.update(Ctrl="Cmd", Meta="Ctrl", Alt="Option")
+elif not ON_WINDOWS:
+    NAMES["Meta"] = "Super"
 
 
 def readable(key: str) -> str:
@@ -100,7 +105,8 @@ def problem(key: str) -> str:
     if key in TEXT_EDITING:
         return tr("{0} serve per modificare il testo.", readable(key))
     if key in WINDOWS:
-        return tr("{0} è riservata a Windows.", readable(key))
+        return tr("{0} è riservata a Windows.", readable(key)) if ON_WINDOWS else tr(
+            "{0} è riservata al sistema.", readable(key))
     if hotkey.types_a_character(key):
         return tr("{0} scrive un carattere con AltGr.", readable(key))
     return ""

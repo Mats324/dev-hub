@@ -9,6 +9,8 @@ from dataclasses import replace
 
 import pytest
 
+from conftest import windows_only
+
 from devhub.catalog import Catalog, Profile
 from devhub.launcher import TERMINAL, LaunchError, prepare, split_command
 from devhub.processes import Run
@@ -34,6 +36,12 @@ def finish(run, seconds=15):
 
 
 def alive(pid):
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        return True
     output = subprocess.run(
         ["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True
     ).stdout
@@ -41,13 +49,19 @@ def alive(pid):
 
 
 def test_split_command():
-    assert split_command(r'& ".\con spazi.bat" uno "due tre"') == [
-        r".\con spazi.bat", "uno", "due tre"]
+    if sys.platform != "win32":
+        assert split_command('./uno "due tre" quat\\ tro') == ["./uno", "due tre", "quat tro"]
+        with pytest.raises(LaunchError):
+            split_command('uno "due')
+    else:
+        assert split_command(r'& ".\con spazi.bat" uno "due tre"') == [
+            r".\con spazi.bat", "uno", "due tre"]
     for bad in ("", "   ", "a\nb"):
         with pytest.raises(LaunchError):
             split_command(bad)
 
 
+@windows_only
 def test_batch_in_difficult_folder(folder):
     (folder / "via & vai.bat").write_text('@echo off\necho [%1]\necho "%CD%"\nexit /b 3\n')
     run = Run(1, prepare(str(folder), r'".\via & vai.bat" "a & echo no"'))
@@ -57,6 +71,7 @@ def test_batch_in_difficult_folder(folder):
     assert run.exit_code == 3 and run.status() == "Errore, codice 3"
 
 
+@windows_only
 def test_batch_rejects_expansion(folder):
     (folder / "a.bat").write_text("")
     with pytest.raises(LaunchError):
@@ -73,6 +88,7 @@ def test_python_output_and_environment(folder):
     assert run.status() == "Terminato"
 
 
+@windows_only
 def test_powershell_script(folder):
     (folder / "a.ps1").write_text("param($x) Write-Output \"ok $x\"")
     assert finish(Run(1, prepare(str(folder), r".\a.ps1 uno")))[0] == "ok uno"
@@ -111,6 +127,7 @@ def test_heavy_output_is_bounded(folder):
     assert len(lines) <= 5000 and lines[-1] == "199999"
 
 
+@windows_only
 def test_fingerprint_follows_script_content(folder):
     (folder / "npm.exe").write_bytes(b"")
     package = folder / "package.json"

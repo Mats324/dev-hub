@@ -39,6 +39,7 @@ def _check() -> list[str]:
     from devhub.launcher import child_environment
     from devhub.node import VERSION, Node, Peer, Status
     from devhub.scanner import scan
+    from devhub.system import WINDOWS
 
     paths.release_dll_folder()
     done = [f"DEV HUB {VERSION}, frozen={paths.FROZEN}, data={paths.data_dir()}"]
@@ -63,9 +64,10 @@ def _check() -> list[str]:
         _need({"png", "jpg", "webp", "gif"} <= formats, f"image formats: {sorted(formats)}")
         _need(Path(ui.__file__).with_name("chevron.svg").is_file(), "style files")
         ssl.create_default_context()
-        output = subprocess.run(["cmd.exe", "/c", "echo started"], env=child_environment(),
-                                capture_output=True, text=True, timeout=30,
-                                creationflags=subprocess.CREATE_NO_WINDOW).stdout
+        command = ["cmd.exe", "/c", "echo started"] if WINDOWS else ["/bin/sh", "-c", "echo started"]
+        options = {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {}
+        output = subprocess.run(command, env=child_environment(), capture_output=True, text=True,
+                                timeout=30, **options).stdout
         _need("started" in output, "start a program")
         window.close()
         window.node.stop()

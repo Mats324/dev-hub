@@ -1,4 +1,4 @@
-"""Dove sta DEV HUB: cartella dei sorgenti con il suo Python, oppure programma installato (.exe)."""
+"""Dove sta DEV HUB: cartella dei sorgenti con il suo Python, oppure programma installato."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-FROZEN = bool(getattr(sys, "frozen", False))  # vero nel .exe creato da PyInstaller
+FROZEN = bool(getattr(sys, "frozen", False))  # vero nel programma creato da PyInstaller
 
 
 def data_dir() -> Path:
@@ -15,8 +15,13 @@ def data_dir() -> Path:
     if chosen := os.environ.get("DEVHUB_DATA"):
         return Path(chosen)
     if FROZEN:
-        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local",
-                    "DEV HUB Data")
+        if sys.platform == "win32":
+            return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local",
+                        "DEV HUB Data")
+        if sys.platform == "darwin":
+            return Path.home() / "Library" / "Application Support" / "DEV HUB"
+        # Non "devhub": è la cartella del nodo di rete installato da install.sh.
+        return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share", "dev-hub")
     return Path(__file__).resolve().parents[2] / "data"
 
 
@@ -24,7 +29,10 @@ def start_command() -> tuple[str, list[str], str]:
     """Programma, argomenti e cartella per riaprire questa stessa copia."""
     if FROZEN:
         return sys.executable, [], str(Path(sys.executable).parent)
-    return (str(Path(sys.executable).with_name("pythonw.exe")), ["-m", "devhub"],
+    program = Path(sys.executable)
+    if sys.platform == "win32":
+        program = program.with_name("pythonw.exe")
+    return (str(program), ["-m", "devhub"],
             str(Path(__file__).resolve().parents[2]))
 
 
@@ -37,17 +45,21 @@ def clean_environment(env: dict[str, str]) -> dict[str, str]:
     for name, value in env.items():
         if name.upper().startswith(("_PYI", "_MEI")):
             continue
+        if name in ("LD_LIBRARY_PATH", "LD_LIBRARY_PATH_ORIG"):
+            continue  # PyInstaller mette la sua e conserva quella dell'utente in _ORIG
         if name.upper() == "PATH":
             value = os.pathsep.join(p for p in value.split(os.pathsep)
                                     if not os.path.normcase(p).startswith(own))
         elif name.upper().startswith(("QT_", "QML")) and own in os.path.normcase(value):
             continue
         result[name] = value
+    if original := env.get("LD_LIBRARY_PATH_ORIG"):
+        result["LD_LIBRARY_PATH"] = original
     return result
 
 
 def release_dll_folder() -> None:
     """Il .exe imposta una cartella di DLL che i processi avviati erediterebbero."""
-    if FROZEN:
+    if FROZEN and sys.platform == "win32":
         import ctypes
         ctypes.windll.kernel32.SetDllDirectoryW(None)
