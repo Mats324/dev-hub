@@ -1,0 +1,29 @@
+[project]
+name = "devhub"
+version = "0.2.0"
+description = "Local catalog, search and launcher for your development projects, with Tailscale service sharing"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+keywords = ["projects", "launcher", "tailscale", "homelab", "docker"]
+classifiers = [
+    "Environment :: Win32 (MS Windows)",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development",
+]
+dependencies = ["PySide6-Essentials>=6.10"]
+
+[project.gui-scripts]
+devhub = "devhub.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

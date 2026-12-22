@@ -1,0 +1,78 @@
+# DEV HUB
+
+A Windows desktop app that finds your development projects, catalogs them and starts them,
+plus a small network node that shows the web services of your other computers over
+Tailscale. Everything stays local. [Leggi in italiano](README.it.md).
+
+## What it does
+
+- **Finds projects** in the folders you add: Node.js, Python, .NET, Flutter, static HTML pages
+  and more. Your folders are only read, never changed.
+- **One overview** of services, links and projects, with filters (Services, Links, Projects,
+  Favorites, Recent, To review), list, compact and grid views, adjustable card size.
+- **Search** by name, description, `#tag` (`#python`, `#toreview`, `#docker`) or date
+  (`2025`, `march 2025`, `created:2025-03`, `modified:2026`), in the window and in the
+  command palette (`Alt+D` from any program).
+- **Starts projects** with commands you approve. An approval is tied to the command and the
+  script's content: if either changes, DEV HUB asks again. Found code is never run on its own.
+- **Network services**: each computer shares the web services you choose, Docker containers
+  included, with the Tailscale nodes you approve. Nodes that go offline disappear; an optional
+  scan finds web pages on devices without DEV HUB, such as a NAS or a router.
+- **Italian and English**, keyboard access for every action, accent color and theme of your
+  choice, desktop and Start menu shortcuts.
+
+## Requirements
+
+- Windows 10 or 11 for the desktop app, with [uv](https://docs.astral.sh/uv/).
+- Tailscale, only for the network features.
+- The network node alone (`src/devhub/node.py`) runs on Linux, macOS or Windows with Python
+  3.8 or newer and no other library.
+
+## Start
+
+```powershell
+git clone <repository address> dev-hub
+cd dev-hub
+.\avvia.bat
+```
+
+`avvia.bat` installs the dependencies the first time and opens DEV HUB. On first start it
+offers to create desktop and Start menu shortcuts. The language follows Windows and can be
+changed in **Customize**, **General**.
+
+Data lives in `data/` next to the program (catalog, images, network settings). It is ignored
+by git.
+
+## Network node
+
+See [docs/NETWORK.md](docs/NETWORK.md): adding a Linux server, approvals, settings, Docker,
+scanning, systemd, Home Assistant and dashboards, troubleshooting.
+
+```bash
+python3 node.py nodes
+python3 node.py approve my-pc
+python3 node.py start
+```
+
+## Security model
+
+- No command runs without your approval; nothing found during a scan is executed.
+- The node opens no port until you approve another node, listens only on the Tailscale
+  address and answers only approved nodes. Only names and web addresses are exchanged, never
+  files, paths or commands, and no node can control another.
+- Details and the evidence for each point: [docs/RELIABILITY.md](docs/RELIABILITY.md).
+
+## Development
+
+```powershell
+uv sync
+uv run pytest -q                      # full suite, about two minutes
+uv run pytest -q tests/test_network.py -k scan   # only what you touched
+```
+
+Texts are written in Italian and wrapped in `tr()`; English versions are in
+`src/devhub/i18n_en.py`, and a test fails when one is missing.
+
+## License
+
+[MIT](LICENSE).

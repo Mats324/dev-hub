@@ -1,0 +1,50 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Desktop app (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+      DEVHUB_LANG: it
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run pytest -q
+
+  node:
+    name: Network node (Linux, Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.8", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Runs alone, standard library only
+        run: |
+          cp src/devhub/node.py /tmp/node.py
+          cd /tmp
+          python node.py --version
+          python node.py --help
+          python node.py --config /tmp/n.json set port 48000
+          python node.py --config /tmp/n.json settings
+          python -c "import node; s = node.read_settings({'port': 1}); assert s.port == 1024"
+      - name: Scan a local page
+        run: |
+          cd /tmp
+          python -m http.server 18765 --bind 127.0.0.1 &
+          sleep 1
+          python -c "import node; found = node.scan('127.0.0.1', 'localhost', (18765,)); assert found, found; print(found)"

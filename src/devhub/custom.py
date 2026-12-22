@@ -1,0 +1,124 @@
+"""Comandi creati dall'utente: siti, file e cartelle, programmi e script."""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import subprocess
+from ctypes import wintypes
+from dataclasses import dataclass, fields
+from pathlib import Path
+
+from PySide6.QtCore import QUrl
+
+from devhub.actions import Action
+from devhub.i18n import tr
+from devhub.launcher import (
+    MANAGED, TERMINAL, Launch, LaunchError, child_environment, prepare, split_command,
+)
+
+WEB, FILE, PROGRAM = "web", "file", "program"
+KINDS = {WEB: tr("Sito web"), FILE: tr("File o cartella"), PROGRAM: tr("Programma o script")}
+ICONS = {WEB: "link", FILE: "folder", PROGRAM: "terminal"}
+PREFIX = "my_"
+# icone a scelta; vuota: quella del tipo
+CHOICES = {
+    "": tr("Automatica"), "globe": tr("Mondo"), "link": tr("Collegamento"), "book": tr("Libro"),
+    "folder": tr("Cartella"), "image": tr("Immagine"), "terminal": tr("Terminale"), "code": tr("Codice"),
+    "database": tr("Database"), "cloud": tr("Nuvola"), "mail": tr("Posta"), "zap": tr("Fulmine"),
+    "play": tr("Avvio"), "star": tr("Stella"), "heart": tr("Cuore"), "clock": tr("Orologio"),
+}
+
+_is_dangerous = ctypes.WinDLL("shlwapi").AssocIsDangerous
+_is_dangerous.argtypes = [wintypes.LPCWSTR]
+_is_dangerous.restype = wintypes.BOOL
+# Non segnalati da Windows, ma un doppio clic può eseguirli.
+ALSO_RUN = {".py", ".pyw", ".ps1", ".jar", ".lnk", ".url", ".sh"}
+
+
+@dataclass(frozen=True)
+class Custom:
+    id: str
+    name: str
+    kind: str
+    target: str
+    cwd: str = ""
+    terminal: bool = True  # solo programmi: mostra la finestra del terminale
+    icon: str = ""
+
+    def action(self) -> Action:
+        return Action(self.name, self.icon or ICONS[self.kind], words=KINDS[self.kind], featured=True)
+
+
+def load_customs(saved) -> tuple[Custom, ...]:
+    """Comandi salvati, senza quelli illeggibili o con lo stesso identificativo."""
+    result: dict[str, Custom] = {}
+    for item in saved if isinstance(saved, list) else []:
+        if not isinstance(item, dict):
+            continue
+        values = {f.name: item.get(f.name, f.default) for f in fields(Custom)}
+        terminal = values.pop("terminal")
+        if not isinstance(values["icon"], str) or values["icon"] not in CHOICES:
+            values["icon"] = ""
+        if (all(isinstance(v, str) for v in values.values()) and isinstance(terminal, bool)
+                and values["id"].startswith(PREFIX) and values["kind"] in KINDS
+                and values["name"].strip()):
+            result.setdefault(values["id"], Custom(**values, terminal=terminal))
+    return tuple(result.values())
+
+
+def new_id(customs: tuple[Custom, ...]) -> str:
+    used = {c.id for c in customs}
+    number = 1
+    while f"{PREFIX}{number}" in used:
+        number += 1
+    return f"{PREFIX}{number}"
+
+
+def web_address(text: str) -> str:
+    """Indirizzo completo; LaunchError se non è un sito."""
+    text = text.strip()
+    if "://" not in text:
+        text = f"https://{text}"
+    url = QUrl(text, QUrl.ParsingMode.StrictMode)
+    if not url.isValid() or url.scheme().lower() not in ("http", "https") or not url.host():
+        raise LaunchError(tr("Scrivi un indirizzo web, per esempio https://github.com"))
+    return url.toString(QUrl.ComponentFormattingOption.FullyEncoded)
+
+
+def existing_path(text: str) -> str:
+    """Percorso apribile senza eseguire nulla; LaunchError negli altri casi."""
+    path = Path(text.strip().strip('"'))
+    if not path.is_absolute() or not path.exists():
+        raise LaunchError(tr("File o cartella non trovati: {0}", text))
+    if path.is_file() and (_is_dangerous(path.suffix) or path.suffix.lower() in ALSO_RUN):
+        raise LaunchError(tr("{0} può eseguire codice: scegli il tipo Programma o script.", path.name))
+    return str(path)
+
+
+def prepare_program(custom: Custom) -> Launch:
+    """Comando pronto da approvare. Senza cartella indicata vale quella del programma."""
+    program = Path(split_command(custom.target)[0])
+    home = program.parent if program.is_absolute() else Path.home()
+    return prepare(str(home), custom.target, custom.cwd, TERMINAL if custom.terminal else MANAGED)
+
+
+def check(custom: Custom) -> None:
+    """Solleva LaunchError se il comando non può funzionare. Non avvia nulla."""
+    if not custom.name.strip():
+        raise LaunchError(tr("Manca il nome."))
+    {WEB: lambda: web_address(custom.target), FILE: lambda: existing_path(custom.target),
+     PROGRAM: lambda: prepare_program(custom)}[custom.kind]()
+
+
+def start_program(launch: Launch) -> None:
+    """Avvia e lascia libero: continua anche dopo l'uscita da DEV HUB."""
+    if launch.document:
+        os.startfile(launch.document)
+        return
+    console = launch.mode == TERMINAL
+    streams = {} if console else dict.fromkeys(("stdin", "stdout", "stderr"), subprocess.DEVNULL)
+    subprocess.Popen(
+        launch.command_line, cwd=launch.cwd, env=child_environment(), **streams,
+        creationflags=subprocess.CREATE_NEW_CONSOLE if console else subprocess.CREATE_NO_WINDOW,
+    )

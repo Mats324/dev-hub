@@ -1,0 +1,482 @@
+"""Scansione in sola lettura: trova progetti combinando più indizi."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from html import unescape
+from urllib.parse import unquote
+
+PROJECT_SCORE = 50
+CANDIDATE_SCORE = 25
+MAX_TEXT_BYTES = 512_000
+
+SKIP_DIRS = {
+    "node_modules", "venv", "env", "dist", "build", "target", "out", "bin", "obj",
+    "__pycache__", "site-packages", "vendor", "$recycle.bin", "system volume information",
+}
+# Solo cartelle puntate note: ".A Progetti" è una cartella utente legittima.
+SKIP_DOT_DIRS = {
+    ".git", ".venv", ".idea", ".vscode", ".vs", ".next", ".nuxt", ".svelte-kit", ".cache",
+    ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".gradle", ".claude", ".github",
+}
+
+# nome file: (peso, linguaggio)
+MARKERS = {
+    "pyproject.toml": (60, "Python"),
+    "setup.py": (50, "Python"),
+    "package.json": (60, "Node.js"),
+    "pom.xml": (60, "Java"),
+    "build.gradle": (60, "Java"),
+    "build.gradle.kts": (60, "Java"),
+    "cargo.toml": (60, "Rust"),
+    "go.mod": (60, "Go"),
+    "pubspec.yaml": (60, "Flutter"),
+    "composer.json": (60, "PHP"),
+    "requirements.txt": (35, "Python"),
+}
+MARKER_SUFFIXES = {".sln": (60, "C#"), ".slnx": (60, "C#"), ".csproj": (60, "C#")}
+ENTRY_FILES = {"main.py": "Python", "app.py": "Python", "index.html": "Web"}
+SOURCE_SUFFIXES = {
+    ".py": "Python", ".pyw": "Python", ".js": "JavaScript", ".ts": "TypeScript",
+    ".java": "Java", ".cs": "C#", ".rs": "Rust", ".go": "Go", ".html": "Web",
+    ".ps1": "PowerShell", ".bat": "Batch", ".cmd": "Batch",
+}
+# Nomi che da soli non dicono quale progetto sia: si antepone la cartella superiore.
+GENERIC_NAMES = {
+    "android", "ios", "web", "client", "server", "frontend", "backend", "app", "api", "test",
+}
+PLACEHOLDER_DESCRIPTIONS = {"a new flutter project.", "add your description here"}
+# README generati dai modelli di progetto: non dicono nulla su questo progetto.
+TEMPLATE_README = (
+    "this project is a starting point for a flutter application",
+    "this template provides a minimal setup to get react working",
+    "seasoned astronaut? delete this file",
+)
+BUILD_WRAPPERS = {"gradlew.bat", "mvnw.cmd"}
+# Pagine HTML singole: ognuna è un progetto, aperto nel browser.
+PAGE_SUFFIXES = {".html", ".htm"}
+MAX_PAGES = 5  # oltre, è documentazione o un sito scaricato, non pagine scritte a mano
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".ico"}
+# Solo nomi che promettono di mostrare il programma: una foto qualsiasi non lo rappresenta.
+IMAGE_NAMES = (
+    re.compile(r"screen|schermat|preview|anteprim|cover|copertin|banner|hero|mockup"),
+    re.compile(r"^(app[ _-]?)?(logo|icona?)\.\w+$"),
+)
+# Immagini create dai modelli di progetto (Flutter, Vite, React, UWP): uguali per tutti.
+TEMPLATE_IMAGES = re.compile(
+    r"web/icons/icon-|windows/runner/|mipmap|appicon|splashscreen|src/assets/hero\.png$|src/logo\.svg$|favicon"
+)
+IMAGE_BYTES = range(1_000, 20_000_000)
+IMAGE_DEPTH = 3
+IMAGE_FOLDERS = 300
+
+
+@dataclass
+class Project:
+    path: str
+    name: str
+    score: int
+    confirmed: bool
+    languages: list[str] = field(default_factory=list)
+    description: str = ""
+    command: str = ""
+    evidence: list[str] = field(default_factory=list)
+    image: str = ""  # immagine trovata nel progetto
+    file_key: str = ""  # identità NTFS: resta uguale se la cartella viene spostata
+    created: float = 0  # secondi Unix
+    modified: float = 0  # file più recente, sottocartelle comprese
+
+
+@dataclass
+class ScanResult:
+    projects: list[Project]
+    folders: int = 0
+    errors: list[tuple[str, str]] = field(default_factory=list)  # (cartella, motivo)
+    newest: dict[str, float] = field(default_factory=dict)  # cartella: file più recente
+
+
+def scan(root: Path, max_depth: int = 8, skip: tuple[str, ...] = ()) -> ScanResult:
+    """skip: nomi di cartelle da non leggere, oltre a quelli esclusi sempre."""
+    root = Path(root).resolve()
+    with os.scandir(root):  # radice irraggiungibile: errore, non catalogo vuoto
+        pass
+    result = ScanResult([])
+    skipped = frozenset({*SKIP_DIRS, *SKIP_DOT_DIRS, *(name.lower() for name in skip)})
+    found = _visit(root, 0, max_depth, False, result, skipped)
+    # La radice scelta di solito è un contenitore: conta solo se sotto non c'è altro.
+    nested = [p for p in found if p.path != str(root)]
+    result.projects = nested or found
+    for project in result.projects:
+        inside = project.path.rstrip("\\") + "\\"
+        project.modified = max(
+            project.modified, *(when for folder, when in result.newest.items()
+             if folder == project.path or folder.startswith(inside)), 0)
+    return result
+
+
+def _visit(
+    folder: Path, depth: int, max_depth: int, inside_project: bool, result: ScanResult,
+    skipped: frozenset[str],
+) -> list[Project]:
+    try:
+        with os.scandir(folder) as entries:
+            items = list(entries)
+        files = {e.name.lower(): e.name for e in items if e.is_file(follow_symlinks=False)}
+        dirs = [
+            e.name for e in items
+            if e.is_dir(follow_symlinks=False) and not e.is_junction()
+        ]
+    except OSError as exc:
+        result.errors.append((str(folder), exc.strerror or str(exc)))
+        return []
+
+    result.folders += 1
+    result.newest[str(folder)] = max(_times(items), default=0)
+    own_git = ".git" in {d.lower() for d in dirs}
+    project = None
+    # Dentro un progetto un manifest è un componente, salvo repository Git proprio.
+    if not inside_project or own_git:
+        project = _evaluate(folder, files, own_git)
+        if project:
+            project.created = _created(folder, _times(items))
+
+    found: list[Project] = []
+    if depth < max_depth:
+        inside = inside_project or bool(project and project.confirmed)
+        for name in sorted(dirs, key=str.lower):
+            if name.lower() in skipped:
+                continue
+            found += _visit(folder / name, depth + 1, max_depth, inside, result, skipped)
+
+    if project is None:
+        return found + ([] if inside_project else _pages(folder, items, dirs))
+    if project.confirmed:
+        return [project, *found]
+    # Candidato debole: se contiene progetti certi è un contenitore.
+    strong = [p for p in found if p.confirmed]
+    if strong:  # contenitore: le sue pagine sparse contano come quelle di ogni cartella
+        return strong + ([] if inside_project else _pages(folder, items, dirs))
+    return [project]
+
+
+def _evaluate(folder: Path, files: dict[str, str], own_git: bool) -> Project | None:
+    score = 0
+    evidence: list[str] = []
+    languages: list[str] = []
+
+    def add(weight: int, label: str, language: str = "") -> None:
+        nonlocal score
+        score += weight
+        evidence.append(f"{label} (+{weight})")
+        if language and language not in languages:
+            languages.append(language)
+
+    for low, real in files.items():
+        marker = MARKERS.get(low) or MARKER_SUFFIXES.get(Path(low).suffix)
+        if marker:
+            add(marker[0], real, marker[1])
+    if own_git:
+        add(40, ".git")
+    for low, language in ENTRY_FILES.items():
+        if low in files:
+            add(25, files[low], language)
+    if any(n.startswith("readme") for n in files):
+        add(10, "README")
+    sources = {SOURCE_SUFFIXES[s] for n in files if (s := Path(n).suffix) in SOURCE_SUFFIXES}
+    if sources:
+        add(15, "file sorgente")
+        languages += [s for s in sorted(sources) if s not in languages]
+    if any(n.endswith(".exe") for n in files):
+        add(10, "eseguibile", "Windows")
+
+    if score < CANDIDATE_SCORE:
+        return None
+    pyproject = _load_toml(folder, files.get("pyproject.toml"))
+    package = _load_json(folder, files.get("package.json"))
+    return Project(
+        path=str(folder),
+        name=_name(folder),
+        score=score,
+        confirmed=score >= PROJECT_SCORE,
+        languages=languages,
+        description=_description(folder, files, pyproject, package),
+        command=_command(folder, files, pyproject, package),
+        evidence=evidence,
+        image=_image(folder, files),
+        file_key=file_key(folder),
+    )
+
+
+def _pages(folder: Path, items: list[os.DirEntry], dirs: list[str]) -> list[Project]:
+    """Pagine statiche sparse in una cartella che non è un progetto.
+
+    Escluse index.html, che rende progetto la cartella, e le pagine salvate dal browser,
+    che hanno accanto la cartella nome_files.
+    """
+    folders = {d.lower() for d in dirs}
+    pages = [
+        e for e in items
+        if e.is_file(follow_symlinks=False) and Path(e.name).suffix.lower() in PAGE_SUFFIXES
+        and Path(e.name).stem.lower() != "index"
+        and not {f"{Path(e.name).stem.lower()}_files", f"{Path(e.name).stem.lower()}_file"}
+        & folders
+    ]
+    if not 0 < len(pages) <= MAX_PAGES:
+        return []
+    result = []
+    for page in sorted(pages, key=lambda e: e.name.lower()):
+        path = folder / page.name
+        try:
+            info = page.stat(follow_symlinks=False)
+        except OSError:
+            continue
+        head = _page_head(path)
+        if "saved from url=" in head.lower():
+            continue  # salvata dal browser
+        result.append(Project(
+            path=str(path), name=path.stem, score=PROJECT_SCORE, confirmed=True,
+            languages=["Web"], description=page_description(path, head),
+            command=f'".\\{page.name}"', evidence=["pagina HTML (+50)"],
+            file_key=file_key(path), created=getattr(info, "st_birthtime", info.st_ctime),
+            modified=info.st_mtime,
+        ))
+    return result
+
+
+def _page_head(path: Path) -> str:
+    """Inizio della pagina. Senza UTF-8 valido si legge come Windows-1252."""
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(65_536)
+    except OSError:
+        return ""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        if exc.start > len(data) - 4:  # carattere tagliato a fine blocco
+            return data[:exc.start].decode("utf-8", "replace")
+        return data.decode("cp1252", "replace")
+
+
+def page_description(path: Path, head: str | None = None) -> str:
+    """Descrizione o titolo scritti nella pagina."""
+    head = _page_head(path) if head is None else head
+    found = re.search(
+        r"<meta[^>]+name=[\"']description[\"'][^>]+content=[\"']([^\"']+)", head, re.I
+    ) or re.search(r"<title[^>]*>(.*?)</title>", head, re.I | re.S)
+    return " ".join(unescape(found.group(1)).split())[:300] if found else ""
+
+
+def _times(items: list[os.DirEntry]) -> list[float]:
+    """Ultima modifica dei file. Gli archivi ZIP senza data danno 1980: si ignorano."""
+    times = []
+    for item in items:
+        try:
+            if item.is_file(follow_symlinks=False):
+                times.append(item.stat(follow_symlinks=False).st_mtime)
+        except OSError:
+            continue
+    return [t for t in times if t > 631_152_000]  # 1990
+
+
+def _created(folder: Path, times: list[float]) -> float:
+    """Copiare una cartella le dà la data della copia, ma i file conservano la propria.
+
+    Se sono tutti più vecchi della cartella è quindi una copia: vale il file più vecchio.
+    Se almeno uno è più recente, quelli vecchi sono stati scaricati o aggiunti dopo.
+    """
+    try:
+        born = folder.stat().st_birthtime
+    except OSError:
+        return 0
+    return min(times) if times and max(times) < born else born
+
+
+def folder_dates(folder: Path) -> tuple[float, float]:
+    """Creazione e ultima modifica viste dalla sola cartella principale."""
+    try:
+        with os.scandir(folder) as entries:
+            times = _times(list(entries))
+    except OSError:
+        return 0, 0
+    return _created(folder, times), max(times, default=0)
+
+
+def file_key(folder: Path) -> str:
+    try:
+        info = os.stat(folder)
+    except OSError:
+        return ""
+    return f"{info.st_dev}:{info.st_ino}" if info.st_ino else ""
+
+
+def _name(folder: Path) -> str:
+    if folder.name.lower() in GENERIC_NAMES and folder.parent.name:
+        return f"{folder.parent.name} / {folder.name}"
+    return folder.name or str(folder)
+
+
+def _read(path: Path) -> str:
+    try:
+        with path.open("rb") as stream:
+            return stream.read(MAX_TEXT_BYTES).decode("utf-8-sig", errors="replace")
+    except OSError:
+        return ""
+
+
+def _load_json(folder: Path, name: str | None) -> dict:
+    if not name:
+        return {}
+    try:
+        data = json.loads(_read(folder / name))
+    except (ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _load_toml(folder: Path, name: str | None) -> dict:
+    if not name:
+        return {}
+    try:
+        return tomllib.loads(_read(folder / name))
+    except (ValueError, RecursionError):
+        return {}
+
+
+def _table(data: dict, key: str) -> dict:
+    value = data.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def _description(folder: Path, files: dict[str, str], pyproject: dict, package: dict) -> str:
+    values = [_table(pyproject, "project").get("description"), package.get("description")]
+    if "pubspec.yaml" in files:
+        text = _read(folder / files["pubspec.yaml"])
+        match = re.search(r"^description:[ \t]*([^\s>|].*)$", text, flags=re.M)
+        values.append(match[1].strip(" \"'\r") if match else None)
+    for value in values:
+        if isinstance(value, str) and _meaningful(value):
+            return value.strip()[:500]
+    for name in ("readme.md", "readme.txt", "readme"):
+        if name in files:
+            return _first_paragraph(_read(folder / files[name]))
+    return ""
+
+
+def _image(folder: Path, files: dict[str, str]) -> str:
+    """Prima immagine del README, altrimenti un file che dal nome mostra il programma."""
+    readme = next((files[n] for n in ("readme.md", "readme.txt", "readme") if n in files), "")
+    if readme:
+        pattern = r"!\[[^\]]*\]\(\s*<?([^)\s>]+)|<img[^>]+src=[\"']([^\"']+)"
+        for match in re.finditer(pattern, _read(folder / readme), flags=re.I):
+            target = unquote(match[1] or match[2]).lstrip("/")
+            path = Path(os.path.normpath(folder / target))
+            # Mai fuori dal progetto: un README non deve far aprire percorsi di rete.
+            if path.is_relative_to(folder) and _usable_image(path):
+                return str(path)
+
+    best: tuple | None = None
+    pending, visited = [(folder, 0)], 0
+    while pending and visited < IMAGE_FOLDERS:
+        current, depth = pending.pop(0)
+        visited += 1
+        try:
+            with os.scandir(current) as entries:
+                items = list(entries)
+        except OSError:
+            continue
+        if depth and any(e.name == ".git" for e in items):
+            continue  # altro progetto
+        for item in items:
+            low = item.name.lower()
+            if item.is_dir(follow_symlinks=False):
+                if (depth < IMAGE_DEPTH and not item.is_junction()
+                        and low not in SKIP_DIRS and not low.startswith(".")):
+                    pending.append((Path(item.path), depth + 1))
+            elif Path(low).suffix in IMAGE_SUFFIXES:
+                names = (low, current.name.lower() if depth else "")
+                rank = next((i for i, p in enumerate(IMAGE_NAMES) if any(map(p.search, names))), None)
+                if rank is not None and _usable_image(Path(item.path)):
+                    candidate = (rank, depth, low, item.path)
+                    best = min(best, candidate) if best else candidate
+    return best[3] if best else ""
+
+
+def _usable_image(path: Path) -> bool:
+    try:
+        return (path.suffix.lower() in IMAGE_SUFFIXES and path.is_file()
+                and not TEMPLATE_IMAGES.search(path.as_posix().lower())
+                and path.stat().st_size in IMAGE_BYTES)
+    except (OSError, ValueError):
+        return False
+
+
+def _meaningful(text: str) -> bool:
+    return bool(text.strip()) and text.strip().lower() not in PLACEHOLDER_DESCRIPTIONS
+
+
+def _first_paragraph(text: str) -> str:
+    if any(phrase in text.lower() for phrase in TEMPLATE_README):
+        return ""
+    text = re.sub(r"```.*?```|<!--.*?-->", "", text, flags=re.S)
+    for block in re.split(r"\n\s*\n", text.replace("\r\n", "\n")):
+        lines = [
+            line.strip() for line in block.splitlines()
+            if line.strip() and not re.match(r"\s*(#|!\[|\[!\[|<|[-*+] |[-=*_]{3,}\s*$|\|)", line)
+        ]
+        clean = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", " ".join(lines))
+        clean = re.sub(r"</?[a-zA-Z][^>]*>", "", clean)
+        clean = re.sub(r"[*_`>]", "", clean).strip()
+        if len(clean) >= 15 and _meaningful(clean):
+            return clean[:500]
+    return ""
+
+
+def _command(folder: Path, files: dict[str, str], pyproject: dict, package: dict) -> str:
+    """Solo suggerimento: parte soltanto dopo l'approvazione dell'utente."""
+    scripts = _table(package, "scripts")
+    manager = "npm"
+    if "pnpm-lock.yaml" in files:
+        manager = "pnpm"
+    elif "yarn.lock" in files:
+        manager = "yarn"
+    for script in ("dev", "start"):
+        if script in scripts:
+            return f"{manager} run {script}"
+
+    python = "python"
+    if "uv.lock" in files:
+        python = "uv run python"
+    else:
+        for env in (".venv", "venv"):
+            if (folder / env / "Scripts" / "python.exe").is_file():
+                python = rf".\{env}\Scripts\python.exe"
+                break
+    entry_points = _table(_table(pyproject, "project"), "scripts")
+    if entry_points and "uv.lock" in files:
+        return f"uv run {next(iter(entry_points))}"
+    for name in ("main.py", "app.py"):
+        if name in files:
+            return f"{python} {files[name]}"
+    if "cargo.toml" in files:
+        return "cargo run"
+    if "go.mod" in files:
+        return "go run ."
+    if "pubspec.yaml" in files:
+        return "flutter run"
+    # Accanto ai sorgenti un .exe è quasi sempre uno strumento di supporto, non il programma.
+    has_sources = any(Path(n).suffix in SOURCE_SUFFIXES for n in files)
+    for suffix in (".bat", ".cmd", ".ps1") if has_sources else (".exe",):
+        matches = sorted(
+            real for low, real in files.items()
+            if low.endswith(suffix) and low not in BUILD_WRAPPERS
+        )
+        if len(matches) == 1:
+            return f'".\\{matches[0]}"'
+    return files.get("index.html", "")
