@@ -20,7 +20,7 @@ from devhub.palette import Command, matches
 from devhub.projectlist import MODES
 from devhub.query import parse
 from devhub.widgets import (
-    DATA, Flow, button, draw_background, draw_tags, draw_text, plain_label, set_icon, small, tag_at,
+    DATA, Flow, Reveal, button, draw_background, draw_tags, draw_text, plain_label, small, tag_at,
 )
 
 SERVICE, LINK, PROJECT, MORE = "service", "link", "project", "more"
@@ -91,6 +91,15 @@ def keep(tile: Tile, kind: str, text: str) -> bool:
     if query.periods or not all(states.get(t, False) for t in query.tags):
         return False  # date e linguaggi sono dei progetti
     return matches(Command("", tile.title, tile.run, words=tile.words), query.words)
+
+
+def mark(name: str, others: list[str]) -> int:
+    """Quante lettere iniziali distinguono un nodo dagli altri con lo stesso simbolo."""
+    others = [o.lower() for o in others if o != name]
+    if not others:
+        return 0
+    return next((n for n in range(1, len(name))
+                 if not any(o.startswith(name[:n].lower()) for o in others)), len(name))
 
 
 class TileDelegate(QStyledItemDelegate):
@@ -404,71 +413,57 @@ class OverviewPage(QWidget):
     def __init__(self, thumbnails: Thumbnails, configure, toggle_sidebar, toggle_detail,
                  show_orders, choose_mode=None):
         super().__init__()
-        self.kind, self.node = "", ""
+        self.kind, self.nodes = "", frozenset()  # nessun nodo scelto: tutti
         self.expanded = False  # sezione con tutti i progetti
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
         top = QHBoxLayout()
         top.setSpacing(6)
-        # I filtri vanno a capo: con finestra stretta o testo grande nessuno viene tagliato.
+        # Solo simboli, con il nome che esce al passaggio. A finestra stretta vanno a capo.
         chips = QWidget(objectName="scroll")
         policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
         policy.setHeightForWidth(True)
         chips.setSizePolicy(policy)
-        self.node_row = Flow(chips)
-        self.kind_buttons = self._chips(self.node_row, KINDS, self.kind, self.set_kind, tr("Mostra"),
-                                        KIND_ICONS)
-        gap = QWidget(objectName="scroll")
-        gap.setFixedSize(8, 1)
-        self.node_row.addWidget(gap)
-        top.addWidget(chips, 1)
-        self.tools: list[QWidget] = []  # in fondo ai filtri: vanno a capo con loro
-        self.node_group = QButtonGroup(self)
-        self.node_buttons: dict[str, QWidget] = {}
-        self.smaller = button("", lambda: self.zoom(-1), name="mode")
-        self.bigger = button("", lambda: self.zoom(1), name="mode")
-        for widget, icon, label in ((self.smaller, "minus", tr("Schede più piccole")),
-                                    (self.bigger, "plus", tr("Schede più grandi"))):
-            set_icon(widget, icon)
-            widget.setAccessibleName(label)
-            self.tools.append(widget)
-        self.order = button("", lambda: show_orders(self.order), name="mode")
-        set_icon(self.order, "sort")
-        self.order.setAccessibleName(tr("Ordina i progetti"))
-        self.tools.append(self.order)
+        self.bar = Flow(chips, 4)
+        self.kind_group = QButtonGroup(self)
+        self.kind_buttons: dict[str, Reveal] = {}
+        for kind, label in KINDS.items():
+            widget = Reveal(label, lambda k=kind: self.choose_kind(k), KIND_ICONS[kind], "chip")
+            widget.setCheckable(True)
+            widget.setChecked(kind == self.kind)
+            widget.setAccessibleName(f"{tr('Mostra')} {label.lower()}")
+            self.kind_group.addButton(widget)
+            self.kind_buttons[kind] = widget
+        self.node_buttons: dict[str, Reveal] = {}  # "" è Tutti i nodi
+        self.smaller = Reveal(tr("Schede più piccole"), lambda: self.zoom(-1), "minus")
+        self.bigger = Reveal(tr("Schede più grandi"), lambda: self.zoom(1), "plus")
+        self.order = Reveal(tr("Ordina i progetti"), lambda: show_orders(self.order), "sort")
         # Stesse viste della libreria: una scelta sola vale per tutte le schermate.
-        self.mode_buttons: dict[str, QWidget] = {}
+        self.mode_buttons: dict[str, Reveal] = {}
         for mode, (icon, label) in MODES.items():
-            widget = button("", lambda m=mode: choose_mode and choose_mode(m), name="mode",
-                            tip=label)
-            set_icon(widget, icon)
+            widget = Reveal(label, lambda m=mode: choose_mode and choose_mode(m), icon)
             widget.setAccessibleName(tr("Vista {0}", label))
             widget.setCheckable(True)
             self.mode_buttons[mode] = widget
-            self.tools.append(widget)
-        self.setup = button(tr("Rete"), configure, "sliders", "quiet", tr("Nodi approvati e condivisione"))
+        self.setup = Reveal(tr("Rete"), configure, "sliders", tip=tr("Nodi approvati e condivisione"))
         self.setup.setAccessibleName(tr("Rete e condivisione"))
-        self.sidebar = button("", toggle_sidebar, name="mode", tip=tr("Barra laterale"))
-        set_icon(self.sidebar, "sidebar")
-        self.sidebar.setAccessibleName(tr("Barra laterale"))
-        self.detail = button("", toggle_detail, name="mode", tip=tr("Scheda del progetto"))
-        set_icon(self.detail, "detail")
-        self.detail.setAccessibleName(tr("Scheda del progetto"))
+        self.sidebar = Reveal(tr("Barra laterale"), toggle_sidebar, "sidebar")
+        self.detail = Reveal(tr("Scheda del progetto"), toggle_detail, "detail")
         for widget in (self.sidebar, self.detail):
             widget.setCheckable(True)
         # Raccolti per ambito: ogni gruppo va a capo intero, con uno spazio dagli altri.
-        self.tools = [
-            self._group(tr("Schede"), [self.smaller, self.bigger, self.order], first=True),
-            self._group(tr("Vista"), list(self.mode_buttons.values())),
-            self._group(tr("Rete"), [self.setup]),
-            self._group(tr("Pannelli"), [self.sidebar, self.detail]),
-        ]
-        self._place_tools()
+        self.tools = [[self.smaller, self.bigger, self.order], list(self.mode_buttons.values()),
+                      [self.setup], [self.sidebar, self.detail]]
+        self._fill_bar()
+        top.addWidget(chips, 1)
         box.addLayout(top)
         self.empty = plain_label()
         self.empty.setAlignment(Qt.AlignmentFlag.AlignTop)
         box.addWidget(self.empty)
+        self.clear = button(tr("Togli i filtri"), self.clear_filters, "grid")
+        self.clear.hide()
+        box.addWidget(self.clear, 0, Qt.AlignmentFlag.AlignLeft)
         self.items = Tiles(thumbnails)
         self.items.setAccessibleName(tr("Panoramica"))
         self.items.itemActivated.connect(lambda _: self.open())
@@ -480,39 +475,17 @@ class OverviewPage(QWidget):
         box.addWidget(self.items, 1)
         self.sections: list[Section] = []
 
-    def _chips(self, row, names: dict[str, str], chosen: str, action, prefix: str, icons=None):
-        group = QButtonGroup(self)
-        result = {}
-        for key, label in names.items():
-            widget = button(label, lambda k=key: action(k), (icons or {}).get(key, ""), "chip")
-            widget.setCheckable(True)
-            widget.setChecked(key == chosen)
-            widget.setAccessibleName(f"{prefix} {label.lower()}")
-            group.addButton(widget)
-            row.addWidget(widget)
-            result[key] = widget
-        return result
-
-    def _group(self, name: str, widgets: list[QWidget], first: bool = False) -> QWidget:
-        holder = QWidget(objectName="scroll")
-        holder.setAccessibleName(name)
-        row = QHBoxLayout(holder)
-        row.setContentsMargins(0 if first else 12, 0, 0, 0)
-        row.setSpacing(2)
-        for widget in widgets:
-            row.addWidget(widget)
-        return holder
-
-    def _place_tools(self) -> None:
-        """Strumenti sempre dopo i filtri dei nodi, separati da uno spazio."""
-        for widget in [self.tool_gap, *self.tools] if hasattr(self, "tool_gap") else self.tools:
-            self.node_row.removeWidget(widget)
-        if not hasattr(self, "tool_gap"):
-            self.tool_gap = QWidget(objectName="scroll")
-            self.tool_gap.setFixedSize(14, 1)
-        for widget in (self.tool_gap, *self.tools):
-            self.node_row.addWidget(widget)
-        self.node_row.invalidate()
+    def _fill_bar(self) -> None:
+        """Tipi, nodi e strumenti in un'unica fila; i nodi sono un gruppo come gli altri."""
+        while self.bar.takeAt(0):
+            pass
+        for group in (list(self.kind_buttons.values()), list(self.node_buttons.values()),
+                      *self.tools):
+            for position, widget in enumerate(group):
+                widget.setProperty("glued", position > 0)
+                widget.setProperty("space", 0 if position else 14)
+                self.bar.addWidget(widget)
+        self.bar.invalidate()
 
     def zoom(self, step: int) -> None:
         self.resized.emit(step)
@@ -527,15 +500,24 @@ class OverviewPage(QWidget):
         self.kind = kind
         self.filters_changed.emit()
 
-    def set_node(self, node: str) -> None:
-        self.node = node
+    def choose_kind(self, kind: str) -> None:
+        """Un clic sul filtro già attivo lo toglie."""
+        self.set_kind("" if kind == self.kind else kind)
+
+    def toggle_node(self, node: str) -> None:
+        """Più nodi insieme; Tutti i nodi (vuoto) esclude gli altri."""
+        self.nodes = self.nodes ^ {node} if node else frozenset()
+        self.filters_changed.emit()
+
+    def clear_filters(self) -> None:
+        self.kind, self.nodes = "", frozenset()
         self.filters_changed.emit()
 
     def focusables(self) -> list[QWidget]:
         chips = [w for w in self.kind_buttons.values() if not w.isHidden()]
         return [*chips, *self.node_buttons.values(), self.smaller,
                 self.bigger, self.order, *self.mode_buttons.values(), self.setup, self.sidebar,
-                self.detail, self.items]
+                self.detail, self.clear, self.items]
 
     def set_mode(self, mode: str) -> None:
         self.items.set_mode(mode)
@@ -543,26 +525,30 @@ class OverviewPage(QWidget):
             widget.setChecked(name == mode)
 
     def _node_chips(self, sections: list[Section]) -> None:
-        names = [s.node for s in sections if s.tiles and s.machine]
-        if self.node and self.node not in names:
-            self.node = ""  # il nodo filtrato si è spento
+        # Anche un nodo senza risultati resta: cercando, la scelta dei nodi non si perde.
+        names = [s.node for s in sections if s.machine]
+        # Si tolgono i nodi scelti che si sono spenti; con un nodo solo non c'è da scegliere.
+        self.nodes = self.nodes & frozenset(names) if len(names) > 1 else frozenset()
         wanted = ["", *names] if len(names) > 1 else []
         if list(self.node_buttons) != wanted:
             for widget in self.node_buttons.values():
-                self.node_group.removeButton(widget)
-                self.node_row.removeWidget(widget)
+                widget.hide()
                 widget.deleteLater()
             self.node_buttons = {}
             for name in wanted:
-                widget = button(name or tr("Tutti i nodi"), lambda n=name: self.set_node(n), name="chip")
+                icon = "server" if name else "network"
+                if name == names[0]:
+                    icon = "monitor"  # questo computer
+                widget = Reveal(name or tr("Tutti i nodi"), lambda n=name: self.toggle_node(n),
+                                icon, "chip")
                 widget.setCheckable(True)
                 widget.setAccessibleName(tr("Nodo {0}", name) if name else tr("Tutti i nodi"))
-                self.node_group.addButton(widget)
-                self.node_row.addWidget(widget)
+                if icon == "server":
+                    widget.mark = mark(name, names[1:])
                 self.node_buttons[name] = widget
-            self._place_tools()
+            self._fill_bar()
         for name, widget in self.node_buttons.items():
-            widget.setChecked(name == self.node)
+            widget.setChecked(name in self.nodes if name else not self.nodes)
 
     def show_sections(self, sections: list[Section], text: str, empty: str) -> None:
         current = self.current()
@@ -572,9 +558,8 @@ class OverviewPage(QWidget):
         self.items.clear()
         chosen = None
         for section in sections:
-            # Con un nodo scelto resta anche il catalogo: i progetti sono di questo computer.
-            if self.node and section.node != self.node and (
-                    section.machine or self.node != sections[0].node):
+            # Il catalogo segue questo computer: i progetti sono suoi.
+            if self.nodes and (section if section.machine else sections[0]).node not in self.nodes:
                 continue
             tiles = [t for t in section.tiles if keep(t, self.kind, text)]
             if not tiles:
@@ -599,8 +584,10 @@ class OverviewPage(QWidget):
             self.items.setCurrentRow(rows[0])
         self.items.setVisible(bool(rows))
         self.empty.setVisible(not rows)
+        filtered = bool(self.kind or self.nodes)
         self.empty.setText(tr("Nessun risultato. Prova un'altra parola o un altro filtro.")
-                           if text.strip() or self.kind or self.node else empty)
+                           if text.strip() or filtered else empty)
+        self.clear.setVisible(not rows and filtered)
 
     def click(self) -> None:
         """Un clic apre servizi e collegamenti; un progetto si seleziona e basta."""

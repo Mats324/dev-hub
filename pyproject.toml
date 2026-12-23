@@ -1,6 +1,6 @@
 [project]
 name = "devhub"
-version = "0.7.0"
+version = "0.7.1"
 description = "Local catalog, search and launcher for your development projects, with Tailscale service sharing"
 readme = "README.md"
 license = "MIT"

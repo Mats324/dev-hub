@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote, urlsplit
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 
 
 def _language() -> str:

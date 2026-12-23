@@ -4,7 +4,7 @@ The criteria DEV HUB is held to, how each one is met, and what proves it. "Verif
 test in `tests/` exercises it or it was checked by hand on a real machine, as stated. Anything
 not verified is listed as such: nothing here is claimed without evidence.
 
-Last review: version 0.7.0.
+Last review: version 0.7.1.
 
 ## 1. Safety of the user's data and machine
 

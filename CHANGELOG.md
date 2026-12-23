@@ -5,6 +5,30 @@ What changes for people who use DEV HUB. Newest first. Versions follow
 
 ## [Unreleased]
 
+## [0.7.1]
+
+### Added
+
+- Several nodes can be selected together in the Overview. **All nodes** clears the selection, and so
+  does deselecting the last one.
+- **Clear filters**, shown when the active filters leave nothing to see.
+
+### Changed
+
+- The buttons above the list show only their symbol. The name slides out when the pointer is over a
+  button, or when it is reached with the Tab key. Lines never rearrange under the pointer, and
+  Windows' animation setting is respected.
+- Nodes have their own symbols, in the same bar as the other filters. When two servers share a
+  symbol, the first letters that tell them apart stay visible.
+- Clicking the active filter again turns it off. The sort button names the current order.
+- The card size buttons are disabled at the smallest and largest size.
+- Shortcuts set for views and panels are named in the Overview too.
+
+### Fixed
+
+- A search without matches on this computer no longer drops the selected node.
+- Commands such as **Show favorites** show the whole list even if a node was selected.
+
 ## [0.7.0]
 
 ### Added
@@ -80,7 +104,8 @@ What changes for people who use DEV HUB. Newest first. Versions follow
 First public version: project catalog, search, command palette, approved start commands, web services
 shared between Tailscale nodes, Windows installer, `install.sh` for Linux nodes.
 
-[Unreleased]: https://github.com/Mats324/dev-hub/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/Mats324/dev-hub/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/Mats324/dev-hub/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Mats324/dev-hub/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Mats324/dev-hub/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Mats324/dev-hub/compare/v0.4.0...v0.5.0

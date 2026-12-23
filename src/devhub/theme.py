@@ -325,6 +325,13 @@ ICONS = {
     "dot": '<circle cx="12" cy="12" r="9" fill="currentColor"/>',
     "sort": '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/>'
             '<path d="M11 8h7"/><path d="M11 12h4"/>',
+    "monitor": '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/>'
+               '<path d="M12 17v4"/>',
+    "server": '<rect width="20" height="8" x="2" y="2" rx="2"/><path d="M6 6h.01"/>'
+              '<rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 18h.01"/>',
+    "network": '<rect width="6" height="6" x="9" y="2" rx="1"/><path d="M12 8v4"/>'
+               '<rect width="6" height="6" x="2" y="16" rx="1"/><path d="M5 16v-4h14v4"/>'
+               '<rect width="6" height="6" x="16" y="16" rx="1"/>',
     "globe": '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 '
              '0 0 0-20"/><path d="M2 12h20"/>',
     "box": '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 '

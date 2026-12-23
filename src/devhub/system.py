@@ -161,3 +161,13 @@ def open_code(folder: str) -> None:
     if not script:
         raise OSError(tr("VS Code non trovato"))
     _detached([script, folder])
+
+
+def animations() -> bool:
+    """Falso se l'utente ha disattivato gli effetti di animazione di Windows."""
+    if not WINDOWS:
+        return True
+    import ctypes
+    shown = ctypes.c_int(1)
+    ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(shown), 0)  # CLIENTAREAANIMATION
+    return bool(shown.value)

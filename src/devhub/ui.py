@@ -53,7 +53,7 @@ from devhub.system import (
 )
 from devhub.updates import PAGE, SOURCE_COMMANDS, Updates
 from devhub.widgets import (
-    DATA, DATE, RUNNING, ApprovalDialog, EditDialog, Flow, NavDelegate, ProfileDialog, Split,
+    DATA, DATE, RUNNING, ApprovalDialog, EditDialog, Flow, NavDelegate, ProfileDialog, Reveal, Split,
     breakable, button, day,
     plain_label, project_tag, refresh_icons, set_icon,
 )
@@ -175,6 +175,7 @@ class Window(QMainWindow):
         self.palette_window.set_grid(self.preferences.palette_view == "grid")
         self.overview.items.set_scale(self.preferences.card_size)
         self.results.set_scale(self.preferences.card_size)
+        self.show_limits()
         self.refresh()
         mode = self.catalog.setting("mode", "list")
         self.set_mode(mode if mode in MODES else "list")
@@ -245,9 +246,7 @@ class Window(QMainWindow):
         # Il titolo cede spazio per primo: i pulsanti non vanno mai tagliati.
         self.heading.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         top.addWidget(self.heading, 1)
-        self.order_button = button("", self.show_orders, name="mode")
-        set_icon(self.order_button, "sort")
-        self.order_button.setAccessibleName(tr("Ordina i progetti"))
+        self.order_button = Reveal(tr("Ordina i progetti"), self.show_orders, "sort")
         self.order_menu = QMenu(self)
         group = QActionGroup(self)
         self.order_actions = {}
@@ -261,8 +260,7 @@ class Window(QMainWindow):
         top.addSpacing(10)
         self.mode_buttons = {}
         for mode, (icon, label) in MODES.items():
-            widget = button("", lambda m=mode: self.set_mode(m), name="mode")
-            set_icon(widget, icon)
+            widget = Reveal(label, lambda m=mode: self.set_mode(m), icon)
             widget.setAccessibleName(tr("Vista {0}", label))
             widget.setCheckable(True)
             self.mode_buttons[mode] = widget
@@ -271,23 +269,15 @@ class Window(QMainWindow):
         self.size_buttons = []
         for icon, label, step in (("minus", tr("Schede più piccole"), -1),
                                   ("plus", tr("Schede più grandi"), 1)):
-            widget = button("", lambda s=step: self.resize_cards(s), name="mode", tip=label)
-            set_icon(widget, icon)
-            widget.setAccessibleName(label)
+            widget = Reveal(label, lambda s=step: self.resize_cards(s), icon)
             self.size_buttons.append(widget)
             top.addWidget(widget)
         # Sempre visibili: con i pannelli nascosti si ritrova comunque tutto.
         top.addSpacing(10)
-        self.sidebar_toggle = button("", self.toggle_sidebar, name="mode")
-        self.detail_toggle = button("", self.toggle_detail, name="mode")
-        self.customize_button = button("", self.customize, name="mode")
-        for widget, icon, label in (
-            (self.sidebar_toggle, "sidebar", tr("Barra laterale")),
-            (self.detail_toggle, "detail", tr("Scheda del progetto")),
-            (self.customize_button, "sliders", tr("Personalizza")),
-        ):
-            set_icon(widget, icon)
-            widget.setAccessibleName(label)
+        self.sidebar_toggle = Reveal(tr("Barra laterale"), self.toggle_sidebar, "sidebar")
+        self.detail_toggle = Reveal(tr("Scheda del progetto"), self.toggle_detail, "detail")
+        self.customize_button = Reveal(tr("Personalizza"), self.customize, "sliders")
+        for widget in (self.sidebar_toggle, self.detail_toggle, self.customize_button):
             widget.setCheckable(widget is not self.customize_button)
             top.addWidget(widget)
         library = QWidget()
@@ -563,6 +553,7 @@ class Window(QMainWindow):
         self.palette_window.set_grid(chosen.palette_view == "grid")
         self.overview.items.set_scale(chosen.card_size)
         self.results.set_scale(chosen.card_size)
+        self.show_limits()
         self.arrange()
         if previous.update_check != chosen.update_check:
             self.show_update_notice()
@@ -665,9 +656,12 @@ class Window(QMainWindow):
         for widget, text, name in (
             (self.rescan_button, tr("Riscansiona le cartelle"), "rescan"),
             (self.search, tr("Cerca progetti"), "search"),
-            *((self.mode_buttons[mode], label, mode) for mode, (_, label) in MODES.items()),
-            (self.sidebar_toggle, tr("Barra laterale"), "sidebar"),
-            (self.detail_toggle, tr("Scheda del progetto"), "detail"),
+            *((place.mode_buttons[mode], label, mode) for mode, (_, label) in MODES.items()
+              for place in (self, self.overview)),
+            *((widget, tr("Barra laterale"), "sidebar")
+              for widget in (self.sidebar_toggle, self.overview.sidebar)),
+            *((widget, tr("Scheda del progetto"), "detail")
+              for widget in (self.detail_toggle, self.overview.detail)),
             (self.customize_button, tr("Personalizza"), "customize"),
             (self.edit_button, tr("Modifica scheda"), "edit"),
             (self.open_button, tr("Apri la cartella"), "folder"),
@@ -715,6 +709,15 @@ class Window(QMainWindow):
     def change_preferences(self, **changes) -> None:
         self.set_preferences(replace(self.preferences, **changes))
         self.save_preferences()
+
+    def show_limits(self) -> None:
+        """Alla misura minima o massima il pulsante che non farebbe nulla si spegne."""
+        low, high = RANGES["card_size"]
+        size = self.preferences.card_size
+        for widget in (self.size_buttons[0], self.overview.smaller):
+            widget.setEnabled(size > low)
+        for widget in (self.size_buttons[1], self.overview.bigger):
+            widget.setEnabled(size < high)
 
     def resize_cards(self, step: int) -> None:
         low, high = RANGES["card_size"]
@@ -824,6 +827,11 @@ class Window(QMainWindow):
             self.nav.setCurrentItem(item)
 
     def fill_results(self) -> None:
+        order = tr("Ordine: {0}", ORDERS[self.preferences.order].lower())
+        for widget in (self.order_button, self.overview.order):
+            if widget.text() != order:
+                widget.setText(order)
+                widget.setAccessibleDescription(order)
         home = self.view == "home"
         self.pages.setCurrentWidget(self.overview if home else self.pages.widget(0))
         if home:
@@ -842,7 +850,6 @@ class Window(QMainWindow):
         )
         order = self.preferences.order
         self.order_actions[order].setChecked(True)
-        self.order_button.setToolTip(tr("Ordine: {0}", ORDERS[order].lower()))
         if self.view == "running":
             entries = [e for e in entries if e.id in running]
         self.results.blockSignals(True)
@@ -1351,7 +1358,7 @@ class Window(QMainWindow):
 
     def show_filter(self, kind: str) -> None:
         self.search.clear()
-        self.view, self.overview.kind = "home", kind
+        self.view, self.overview.kind, self.overview.nodes = "home", kind, frozenset()
         self.refresh()
         self.present()
 
@@ -1365,7 +1372,7 @@ class Window(QMainWindow):
         """Seleziona il progetto, cambiando vista solo se non è già visibile, poi agisce."""
         if not self._select(project_id):
             self.search.clear()
-            self.view, self.overview.kind, self.overview.node = "home", "", ""
+            self.view, self.overview.kind, self.overview.nodes = "home", "", frozenset()
             self.overview.expanded = True
             self.refresh()
             if not self._select(project_id):
@@ -1485,7 +1492,7 @@ class Window(QMainWindow):
         if tag == "Da confermare":
             self.search.clear()
             # Il filtro della Panoramica sostituisce la voce della barra laterale.
-            self.view, self.overview.kind = "home", REVIEW
+            self.view, self.overview.kind, self.overview.nodes = "home", REVIEW, frozenset()
             self.refresh()
         elif tag in states:
             self.go(states[tag])
@@ -1505,6 +1512,7 @@ class Window(QMainWindow):
     def show_all_projects(self) -> None:
         self.search.clear()
         self.view, self.overview.kind, self.overview.expanded = "home", "", True
+        self.overview.nodes = frozenset()
         self.refresh()
         self.present()
 

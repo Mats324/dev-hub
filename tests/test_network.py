@@ -12,12 +12,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from PySide6 import QtGui
+from PySide6 import QtCore, QtGui
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from devhub import network, node
+from devhub import network, node, widgets
 from devhub import overview as overview_module
 from devhub import ui as ui_module
 from devhub.widgets import DATA as network_DATA
@@ -26,7 +26,7 @@ from devhub.node import (
     ACTIVE, LOCAL_ONLY, MISSES, OFFLINE, ONLINE, PATH, REFUSED, STOPPED, Config, Node, NodeError,
     Peer, Service, Status, parse_service, parse_status, read_service,
 )
-from conftest import fit, dispose, windows_only
+from conftest import fit, dispose, wait_for, windows_only
 
 
 
@@ -416,7 +416,94 @@ def test_overview_filters(window):
     for _ in range(MISSES):
         window.node.cycle()
     QApplication.processEvents()
-    assert page.node == "" and page.node_buttons == {}  # il nodo filtrato si è spento
+    assert not page.nodes and page.node_buttons == {}  # il nodo filtrato si è spento
+
+
+def test_nodes_can_be_chosen_together(window):
+    window.other.cycle()
+    window.node.cycle()
+    QApplication.processEvents()
+    page = window.overview
+    every, pc, debian = (page.node_buttons[n] for n in ("", "pc", "debian"))
+    assert every.isChecked() and not pc.isChecked()
+    debian.click()
+    assert headers(window) == ["debian"] and not every.isChecked()
+    pc.click()
+    assert headers(window) == ["pc", "debian"] and pc.isChecked() and debian.isChecked()
+    debian.click()
+    assert headers(window) == ["pc"]
+    window.search.setText("nulla di simile")
+    assert page.nodes == {"pc"} and pc.isChecked()  # cercando la scelta non si perde
+    assert page.clear.isVisible()
+    page.clear.click()
+    assert not page.nodes and every.isChecked()
+    window.search.clear()
+    pc.click()
+    pc.click()  # tolto l'ultimo si torna a tutti
+    assert every.isChecked() and headers(window) == ["pc", "debian"]
+    pc.click()
+    every.click()
+    assert not page.nodes and every.isChecked() and not pc.isChecked()
+    debian.click()
+    window.run_action["favorites"]()  # un comando mostra tutto il suo elenco
+    assert not page.nodes and page.kind == "favorites"
+    page.kind_buttons[""].click()
+    page.kind_buttons["service"].click()
+    page.kind_buttons["service"].click()  # un secondo clic toglie il filtro
+    assert page.kind == "" and page.kind_buttons[""].isChecked()
+
+
+def test_two_servers_can_be_told_apart():
+    from devhub.overview import mark
+    assert mark("casa", []) == 0 and mark("casa", ["casa", "ufficio"]) == 1
+    assert mark("server-a", ["server-b"]) == 8 and mark("Nas", ["nas2"]) == 3
+
+
+@pytest.mark.parametrize("width", [860, 1000, 1300])
+def test_names_come_out_without_moving_rows(window, width):
+    fit(window, width, 700)
+    window.other.cycle()
+    window.node.cycle()
+    for _ in range(3):
+        QApplication.processEvents()
+    page = window.overview
+    buttons = [w for w in page.focusables() if isinstance(w, widgets.Reveal) and w.isVisible()]
+    area = page.bar.geometry()
+    rows = [b.y() for b in buttons]
+    assert len(buttons) > 14 and all(b.width() == b.base_width() for b in buttons)
+    for b in buttons:
+        before = b.geometry()
+        b.reveal(True)
+        assert wait_for(lambda: b.width() == b.base_width() + b.room())
+        # Il puntatore che lo ha aperto resta sopra: niente tremolio, neppure a fine riga.
+        assert b.geometry().contains(before) and [o.y() for o in buttons] == rows, b.text()
+        assert all(o.geometry().right() <= area.right() for o in buttons), b.text()
+        b.reveal(False)
+        assert wait_for(lambda: b.width() == b.base_width())
+
+
+def test_name_follows_pointer_and_tab_key(window):
+    page = window.overview
+    service, link = page.kind_buttons["service"], page.kind_buttons["link"]
+
+    def focus(reason):  # l'evento diretto: il fuoco vero richiede la finestra in primo piano
+        QApplication.sendEvent(service, QtGui.QFocusEvent(QtCore.QEvent.Type.FocusIn, reason))
+    focus(Qt.FocusReason.MouseFocusReason)
+    QTest.qWait(200)
+    assert not service.extra  # il clic non lo tiene aperto
+    focus(Qt.FocusReason.TabFocusReason)
+    assert wait_for(lambda: service.extra == service.room())
+    QApplication.sendEvent(link, QtGui.QEnterEvent(*[QtCore.QPointF(5, 5)] * 3))
+    assert wait_for(lambda: link.extra == link.room() and not service.extra)
+    QApplication.sendEvent(link, QtCore.QEvent(QtCore.QEvent.Type.Leave))
+    assert wait_for(lambda: not link.extra)
+
+
+def test_size_buttons_stop_at_the_limits(window):
+    window.change_preferences(card_size=70)
+    assert not window.overview.smaller.isEnabled() and window.overview.bigger.isEnabled()
+    window.change_preferences(card_size=160)
+    assert window.overview.smaller.isEnabled() and not window.size_buttons[1].isEnabled()
 
 
 def test_links_and_search_in_overview(window):
@@ -950,14 +1037,11 @@ def test_sidebar_drops_what_the_overview_filters(window):
 
 def test_overview_tools_are_grouped(window):
     page = window.overview
-    assert [g.accessibleName() for g in page.tools] == ["Schede", "Vista", "Rete", "Pannelli"]
-    assert page.bigger.parent() is page.tools[0] and page.detail.parent() is page.tools[3]
     assert all(not b.icon().isNull() for b in page.kind_buttons.values())
     fit(window, 820, 600)
     QApplication.processEvents()
     for group in page.tools:  # a finestra stretta vanno a capo interi
-        assert all(b.isVisible() for b in group.findChildren(type(page.bigger)))
-
+        assert all(b.isVisible() for b in group) and len({b.y() for b in group}) == 1
 
 
 # Impostazioni del nodo e scansione

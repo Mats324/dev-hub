@@ -7,17 +7,18 @@ import re
 from dataclasses import replace
 from datetime import datetime
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QFont, QPainter, QPen
+from PySide6.QtCore import QEasingCurve, QRect, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QHBoxLayout, QLabel, QLayout, QLineEdit, QPlainTextEdit, QPushButton, QSplitter,
-    QStyle, QStyledItemDelegate, QVBoxLayout, QWidget,
+    QComboBox, QDialog, QHBoxLayout, QLabel, QLayout, QLineEdit, QPlainTextEdit, QPushButton, QSizePolicy, QSplitter,
+    QStyle, QStyledItemDelegate, QStyleOptionButton, QStylePainter, QVBoxLayout, QWidget,
 )
 
 from devhub import theme
 from devhub.catalog import Entry, Profile
 from devhub.i18n import qt_locale, tr
 from devhub.launcher import MANAGED, TERMINAL, Launch
+from devhub.system import animations
 
 DATA = Qt.ItemDataRole.UserRole
 RUNNING = Qt.ItemDataRole.UserRole + 1
@@ -102,6 +103,111 @@ def button(text: str, action, icon: str = "", name: str = "", tip: str = "") -> 
     result.setAutoDefault(False)
     result.clicked.connect(lambda: action())
     return result
+
+
+class Reveal(QPushButton):
+    """Pulsante con il solo simbolo: il nome esce di lato con il puntatore o con il tasto Tab."""
+
+    def __init__(self, label: str, action, icon: str, name: str = "mode", tip: str = ""):
+        super().__init__(label, objectName=name)
+        self.extra = 0  # quanta parte del nome si vede, in pixel
+        self.mark = 0  # lettere sempre visibili, per distinguere due simboli uguali
+        self.motion = QVariantAnimation(self, duration=140)
+        self.motion.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.motion.valueChanged.connect(self._grow)
+        set_icon(self, icon)
+        self.setAccessibleName(label)
+        self.setToolTip(tip)
+        self.setAutoDefault(False)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.clicked.connect(lambda: action())
+
+    def _side(self) -> int:
+        return theme.px(13 if self.objectName() == "chip" else 7)
+
+    def _text_width(self, text: str) -> int:
+        return self.fontMetrics().horizontalAdvance(text) + theme.px(7) if text else 0
+
+    def base_width(self) -> int:
+        return max(24, 2 * self._side() + theme.px(16) + self._text_width(self.text()[:self.mark]))
+
+    def room(self) -> int:
+        """Spazio che serve in più quando il nome è tutto visibile."""
+        return self._text_width(self.text()) - self._text_width(self.text()[:self.mark])
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.base_width() + min(self.extra, self.room()), super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(self.base_width(), self.sizeHint().height())
+
+    def reveal(self, shown: bool) -> None:
+        if shown:
+            self.raise_()  # se manca posto copre i vicini
+        if shown and self.parentWidget():  # uno alla volta
+            for other in self.parentWidget().findChildren(
+                    Reveal, options=Qt.FindChildOption.FindDirectChildrenOnly):
+                if other is not self:
+                    other.reveal(False)
+        target = self.room() if shown else 0
+        self.motion.stop()
+        if not self.isVisible() or not animations():
+            self._grow(target)
+        elif target != self.extra:
+            self.motion.setStartValue(self.extra)
+            self.motion.setEndValue(target)
+            self.motion.start()
+
+    def _grow(self, extra: int) -> None:
+        self.extra = extra
+        layout = self.parentWidget().layout() if self.parentWidget() else None
+        if isinstance(layout, Flow):
+            layout.arrange()  # solo questa riga: il resto della finestra non si ricalcola
+        else:
+            self.updateGeometry()
+        self.update()
+
+    def enterEvent(self, event) -> None:
+        super().enterEvent(event)
+        self.reveal(True)
+
+    def leaveEvent(self, event) -> None:
+        super().leaveEvent(event)
+        self.reveal(False)
+
+    def focusInEvent(self, event) -> None:
+        super().focusInEvent(event)
+        if event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason):
+            self.reveal(True)
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        if not self.underMouse():
+            self.reveal(False)
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self.motion.stop()
+        self.extra = 0
+
+    def paintEvent(self, event) -> None:
+        painter = QStylePainter(self)
+        if self.extra:
+            painter.fillRect(self.rect(), QColor(theme.BACKGROUND))
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.text, option.icon = "", QIcon()
+        painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
+        size, side = theme.px(16), self._side()
+        self.icon().paint(painter, QRect(side, (self.height() - size) // 2, size, size),
+                          mode=QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled)
+        # A riposo solo le lettere che distinguono; mentre si apre il nome è tagliato dal bordo.
+        text = self.text() if self.extra else self.text()[:self.mark]
+        if text:
+            left = side + size + theme.px(7)
+            painter.setClipRect(QRect(left, 0, self.width() - left - side // 2, self.height()))
+            painter.setPen(QColor(theme.TEXT if self.isEnabled() else theme.TEXT_DISABLED))
+            painter.drawText(QRect(left, 0, self._text_width(text), self.height()), LEFT, text)
 
 
 def breakable(text: str) -> str:
@@ -210,7 +316,11 @@ def draw_tags(painter: QPainter, box: QRect, labels, align=LEFT) -> int:
 
 
 class Flow(QLayout):
-    """Elementi in fila, che vanno a capo quando manca spazio."""
+    """Elementi in fila, che vanno a capo quando manca spazio.
+
+    Un elemento con la proprietà "glued" resta accanto al precedente; "space" è lo spazio in più
+    prima di un gruppo, che a inizio riga non serve.
+    """
 
     def __init__(self, parent=None, gap: int = 6):
         super().__init__(parent)
@@ -248,19 +358,75 @@ class Flow(QLayout):
             size = size.expandedTo(item.sizeHint())
         return size
 
-    def _place(self, rect: QRect, move: bool) -> int:
-        x, y, line = rect.x(), rect.y(), 0
+    def arrange(self) -> None:
+        """Rimette in fila gli elementi senza cambiare le righe né ricalcolare la finestra."""
+        if self.geometry().isValid():
+            self._place(self.geometry(), True)
+
+    def _rows(self, width: int) -> list[list]:
+        """Le righe si decidono a nomi chiusi: aprirne uno non manda mai a capo gli altri."""
+        groups: list[list] = []
         for item in self.items:
             if item.isEmpty():
                 continue  # nascosto: nemmeno lo spazio
-            size = item.sizeHint()
-            if x > rect.x() and x + size.width() > rect.right() + 1:
-                x, y, line = rect.x(), y + line + self.gap, 0
+            if groups and item.widget() and item.widget().property("glued"):
+                groups[-1].append(item)
+            else:
+                groups.append([item])
+        rows: list[list] = []
+        used = 0
+        for group in groups:
+            # Un gruppo più largo della finestra è l'unico che si divide.
+            for part in [group] if self._wide(group) <= width else [[item] for item in group]:
+                wide, before = self._wide(part), self.gap + self._space(part[0])
+                if rows and used + before + wide <= width:
+                    rows[-1] += part
+                    used += before + wide
+                else:
+                    rows.append(list(part))
+                    used = wide
+        return rows
+
+    @staticmethod
+    def _size(item) -> QSize:
+        """Misura a nome chiuso."""
+        widget = item.widget()
+        return widget.minimumSizeHint() if isinstance(widget, Reveal) else item.sizeHint()
+
+    def _wide(self, items: list) -> int:
+        return sum(self._size(item).width() for item in items) + self.gap * (len(items) - 1)
+
+    @staticmethod
+    def _space(item) -> int:
+        return (item.widget().property("space") or 0) if item.widget() else 0
+
+    def _place(self, rect: QRect, move: bool) -> int:
+        y = rect.y()
+        for number, row in enumerate(self._rows(rect.width())):
+            y += self.gap if number else 0
+            sizes = [self._size(item) for item in row]
+            line = max(size.height() for size in sizes)
             if move:
-                item.setGeometry(QRect(QPoint(x, y), size))
+                self._place_row(row, sizes, QRect(rect.x(), y, rect.width(), line))
+            y += line
+        return y - rect.y()
+
+    def _place_row(self, row: list, sizes: list[QSize], area: QRect) -> None:
+        """Un nome aperto sposta quelli dopo finché c'è posto, poi li copre senza uscire."""
+        spaces = [self._space(item) if n else 0 for n, item in enumerate(row)]
+        free = max(0, area.width() - self._wide(row) - sum(spaces))
+        x, pushed = area.x(), 0
+        for item, size, space in zip(row, sizes, spaces):
+            x += space
+            widget = item.widget()
+            extra = min(widget.extra, widget.room()) if isinstance(widget, Reveal) else 0
+            width = min(size.width() + extra, area.width())
+            left = max(area.x(), min(x + min(pushed, free), area.right() + 1 - width))
+            place = QRect(left, area.y() + (area.height() - size.height()) // 2, width, size.height())
+            # Un Reveal si misura da solo: il suo elemento terrebbe la misura a nome chiuso.
+            (widget if isinstance(widget, Reveal) else item).setGeometry(place)
             x += size.width() + self.gap
-            line = max(line, size.height())
-        return y + line - rect.y()
+            pushed += extra
 
 
 def draw_star(painter: QPainter, left: int, middle: int) -> int:

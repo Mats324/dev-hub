@@ -232,9 +232,10 @@ ENGLISH = {
     "Apri": "Open", "Mostra": "Show", "Ordina i progetti": "Sort projects",
     "Panoramica": "Overview", "Mostra il registro": "Show the log", "Avvia": "Start",
     "Togli dai preferiti": "Remove from favorites", "Aggiungi ai preferiti": "Add to favorites",
-    "Vista {0}": "{0} view", "Schede": "Cards", "Vista": "View",
+    "Vista {0}": "{0} view",
     "Nessun risultato. Prova un'altra parola o un altro filtro.":
         "No results. Try another word or another filter.",
+    "Togli i filtri": "Clear filters",
     "Mostra: {0}": "Show: {0}", "Tutti i nodi": "All nodes", "Nodo {0}": "Node {0}",
     # Palette
     "Palette di DEV HUB": "DEV HUB palette", "Cerca un progetto o un'azione": "Search a project or an action",
